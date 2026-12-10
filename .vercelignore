@@ -7,3 +7,9 @@ FOUNDRY-HANDOFF.md
 node_modules
 qa
 test
+.agents
+.codex
+.neon
+.agent-workbench
+ANTIGRAVITY-HANDOFF.md
+skills-lock.json

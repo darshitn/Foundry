@@ -5,3 +5,9 @@ node_modules/
 *.log
 *.zip
 .vercel/
+.neon
+.agents/
+.codex/
+.agent-workbench/
+FOUNDRY-HANDOFF.md
+ANTIGRAVITY-HANDOFF.md

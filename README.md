@@ -53,7 +53,7 @@ The suite includes an HTTP integration test with independent browser sessions. I
 
 ### Local evaluation results
 
-All 30 regression tests passed on Node 24.22.3. Across the server and three backend modules, coverage was 94.90% of lines, 88.13% of branches and 94.12% of functions. These figures cover modules loaded by the Node test suite. The PostgreSQL adapter is exercised by the separate integration harness below. Reproduce with
+All 32 regression tests passed on Node 24.22.3. Across the server and three backend modules, coverage was 94.90% of lines, 88.03% of branches and 94.39% of functions. These figures cover modules loaded by the Node test suite. The PostgreSQL adapter is exercised by the separate integration harness below. Reproduce with
 
 ```sh
 node --test --experimental-test-coverage --test-coverage-include="lib/*.mjs" --test-coverage-include="server.mjs"

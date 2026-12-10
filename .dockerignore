@@ -6,3 +6,9 @@ test
 *.zip
 *.log
 FOUNDRY-HANDOFF.md
+.agents
+.codex
+.neon
+.agent-workbench
+ANTIGRAVITY-HANDOFF.md
+skills-lock.json

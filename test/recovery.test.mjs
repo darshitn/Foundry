@@ -416,6 +416,24 @@ test("sparse and color-only leads survive, and a cross-location photo detail cha
   }
 });
 
+test("shared accessory words keep a lead visible and a distinctive pattern can trigger an alert", async () => {
+  for (const [description, attributes, shouldAlert] of [
+    ["Rigid cover", [], false],
+    ["Rigid herringbone cover", [], true],
+    ["Rigid shell", ["cover"], false],
+    ["Rigid shell", ["herringbone", "cover"], true],
+  ]) {
+    const app = desk();
+    await app.report("owner", { ...lost, category: "Other", title: "Glasses case",
+      description: "Herringbone cover" });
+    await app.report("finder", { ...found, category: "Other", title: "Found object",
+      description, place: "Transit stop" }, { status: "Fixture", attributes });
+    const { matches } = await app.dashboard("owner");
+    assert.equal(matches.length, 1, "A sparse cross-location lead stays available");
+    assert.equal(matches[0].hasIdentifyingDetail, shouldAlert);
+  }
+});
+
 test("legacy matches retain stored strength and infer alert eligibility from displayed details", async () => {
   const store = localStore();
   const app = service(store, () => now);

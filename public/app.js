@@ -48,23 +48,28 @@ let state,
   loadingVersion = 0;
 const form = $("#report-form"),
   dialog = $("#report-dialog");
-async function api(url, data) {
+const dashboardTags = new WeakMap();
+async function api(url, data, previous) {
+  const tag = previous && dashboardTags.get(previous);
   const res = await fetch(
     "/api/" + url,
     data === undefined
-      ? { cache: "no-store" }
+      ? { cache: "no-store", headers: tag ? { "If-None-Match": tag } : {} }
       : {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(data),
         },
   );
+  if (tag && res.status === 304) return previous;
   const result = await res.json();
   if (!res.ok)
     throw Object.assign(
       new Error(result.error ?? "Request failed. Try again."),
       { status: res.status },
     );
+  const nextTag = res.headers.get("ETag");
+  if (nextTag) dashboardTags.set(result, nextTag);
   return result;
 }
 function say(message) {
@@ -162,7 +167,7 @@ function caseCard(m) {
     '"><div class="case-top"><span class="ref">MATCH / ' +
     esc(m.ref) +
     '</span><span class="pill">' +
-    esc(m.state) +
+    esc(m.state === "candidate" && !m.hasIdentifyingDetail ? "Possible lead" : m.state) +
     '</span></div><h2 tabindex="-1" id="case-' +
     esc(m.id) +
     '">' +
@@ -172,9 +177,31 @@ function caseCard(m) {
     "</p><p>" +
     esc(m.reasons.join(" · ")) +
     "</p>" +
+    (m.photoDetails?.length ? "<p>Matching photo detail: " + esc(m.photoDetails.join(", ")) + "</p>" : "") +
     action +
     "</article>"
   );
+}
+function practiceNote() {
+  const note = (title, body) =>
+    '<details class="instructions" open><summary>' + title + '</summary><p>' + body + '</p></details>';
+  if (state.matches.some((m) => m.state === "recovered"))
+    return note("Pickup complete", "The verified bag was returned. Its pickup code has been used and the competing claim is closed. Replay with identical clues to see when the desk holds both bags.");
+  const verified = state.matches.find((m) => m.state === "verified");
+  if (verified) {
+    if (verified.pickupLocked) return note("Pickup locked", "The pickup attempt limit was reached. Restart the practice case to try again.");
+    if (verified.pickupExpired) return note("Code expired", "Generate a fresh code on the verified bag to continue the handoff.");
+    return note("Ready for pickup", "You verified ownership. Now act as the finder and enter the eight-digit code on the verified bag to record the handoff.");
+  }
+  if (state.sharedClue && state.matches.every((m) => m.state === "review") && state.matches.length)
+    return note("Both claims held", "Neither bag has a pickup code. The desk requires further evidence in person. Restart the original case to try the single-owner handoff.");
+  if (state.matches.some((m) => m.state === "review"))
+    return note("Claim under review", "Claims marked for review require an in-person check. Restart the original case to try again.");
+  return note("Owner’s case note",
+    "You lost a black backpack outside the library. You remember a <strong>violet notebook</strong> in its front pocket. " +
+    (state.sharedClue
+      ? "In this replay both bags contain one. Submit the clue and check whether either bag is released."
+      : "Try a generic clue, then use the detail you remember to claim bag A."));
 }
 function heading(title, detail, button = "") {
   return (
@@ -187,6 +214,16 @@ function heading(title, detail, button = "") {
     "</div>"
   );
 }
+function alertCandidate(match) {
+  return match.canClaim && match.state === "candidate" && match.hasIdentifyingDetail;
+}
+function updateInbox(matches) {
+  const count = matches.filter(alertCandidate).length;
+  $("#nav-count").textContent = count || "";
+  $('[data-nav="matches"]').setAttribute("aria-label",
+    count ? `Match inbox, ${count} potential ${count === 1 ? "match" : "matches"}` : "Match inbox");
+  return count;
+}
 function render() {
   const page = view(),
     real = liveState ?? state;
@@ -196,10 +233,7 @@ function render() {
     if (link.dataset.nav === page) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  const candidates = real.matches.filter(
-    (m) => m.state === "candidate" && m.canClaim,
-  ).length;
-  $("#nav-count").textContent = candidates || "";
+  const candidates = updateInbox(real.matches);
   $("#desk-view").hidden = page !== "desk";
   $("#other-view").hidden = page === "desk";
   const newReport =
@@ -251,7 +285,7 @@ function render() {
     $("#other-view").innerHTML =
       heading(
         titles[page],
-        "Automatic notifications for possible matches and pickups.",
+        "Shared item details trigger match alerts. Possible leads are also listed for review.",
       ) +
       (state.matches.map(caseCard).join("") ||
         empty(
@@ -265,11 +299,7 @@ function render() {
         "The lookalike backpacks",
         "Practice case 001 · A private simulation for this browser.",
       ) +
-      '<details class="instructions" open><summary>Owner’s case note</summary><p>You lost a black backpack outside the library. You remember a <strong>violet notebook</strong> in its front pocket. ' +
-      (state.sharedClue
-        ? "In this replay both bags contain one. Submit the clue and check whether either bag is released."
-        : "Try a generic clue, then use the detail you remember to claim bag A.") +
-      "</p></details>" +
+      practiceNote() +
       state.matches.map(caseCard).join("") +
       '<div class="replay-actions"><button class="outline" data-replay="shared">Replay with identical clues</button><button class="outline" data-replay="original">Restart original case</button></div>';
   }
@@ -279,31 +309,38 @@ async function load({ silent = false } = {}) {
   const current = ++loadingVersion,
     page = view();
   try {
-    const real = await api("desk");
+    const real = await api("desk", undefined, liveState);
     if (current !== loadingVersion) return;
     let next = real;
     if (page === "lab") {
-      next = await api("desk?demo=1");
+      next = await api("desk?demo=1", undefined, state?.demo ? state : undefined);
       if (!next.matches.length) {
         await api("demo", {});
         next = await api("desk?demo=1");
       }
     }
     if (current !== loadingVersion || page !== view()) return;
-    const changed =
-      JSON.stringify(next) !== JSON.stringify(state) ||
-      JSON.stringify(real) !== JSON.stringify(liveState);
+    const changed = next !== state || real !== liveState;
+    if (silent && liveState) {
+      const previous = new Set(liveState.matches.map((m) => m.id));
+      const arrivals = real.matches.filter((m) => alertCandidate(m) && !previous.has(m.id));
+      if (arrivals.length) {
+        say(arrivals.length === 1
+          ? "New match in your inbox: " + arrivals[0].title + "."
+          : arrivals.length + " new matches in your inbox.");
+      }
+    }
+    liveState = real;
     if (
       silent &&
       (document.activeElement?.closest(".case form") ||
         [...document.querySelectorAll(".case input")].some(
           (input) => input.value.length > 0,
         ))
-    )
+    ) {
+      updateInbox(real.matches);
       return;
-    if (silent && liveState && real.matches.length > liveState.matches.length)
-      say("New match notification. Open your match inbox for details.");
-    liveState = real;
+    }
     state = next;
     if (changed || !silent) render();
   } catch (e) {
@@ -362,6 +399,7 @@ document.addEventListener("click", async (e) => {
       });
       say("Practice case restarted.");
       await load();
+      if (view() === "lab") document.querySelector(".case input")?.focus();
     } catch (err) {
       say(err.message);
     } finally {
@@ -391,7 +429,7 @@ form.addEventListener("change", async (e) => {
     const payload = await photoInput(file);
     const info = await api("photos/analyze", payload);
     if (version !== photoVersion) return;
-    selectedPhoto = payload;
+    selectedPhoto = { photoReceipt: info.receipt };
     form.elements.visualDetails.value = info.attributes.join(", ");
     $("#photo-status").textContent =
       info.status + ". Correct visible details before filing.";

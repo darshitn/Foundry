@@ -4,7 +4,6 @@ set -euo pipefail
 
 project="${1:?Usage: bash deploy.sh YOUR_PROJECT_ID}"
 region="${REGION:-asia-south1}"
-model="${GEMINI_MODEL:-gemini-2.5-flash}"
 cd "$(dirname "$0")"
 gcloud projects describe "$project" --format='value(projectId)'
 if [[ "$(gcloud billing projects describe "$project" --format='value(billingEnabled)' | tr '[:upper:]' '[:lower:]')" != "true" ]]; then
@@ -39,9 +38,13 @@ grant() {
 grant "$runtime" roles/datastore.user
 grant "$runtime" roles/aiplatform.user
 grant "$builder" roles/run.builder
+runtime_env="FIRESTORE_PROJECT=$project,VERTEX_PROJECT=$project"
+if [[ -n "${GEMINI_MODEL:-}" ]]; then
+  runtime_env+=",GEMINI_MODEL=$GEMINI_MODEL"
+fi
 gcloud run deploy foundry --source=. --project="$project" --region="$region" \
   --service-account="$runtime" --build-service-account="projects/$project/serviceAccounts/$builder" \
-  --set-env-vars="FIRESTORE_PROJECT=$project,VERTEX_PROJECT=$project,GEMINI_MODEL=$model" \
+  --set-env-vars="$runtime_env" \
   --min-instances=0 --max-instances=2 --memory=512Mi --no-invoker-iam-check --quiet
 url="$(gcloud run services describe foundry --project="$project" --region="$region" --format='value(status.url)')"
 curl --fail --silent --show-error --retry 3 "$url/healthz"

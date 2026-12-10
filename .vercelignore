@@ -1,0 +1,9 @@
+.git
+.data
+.env*
+*.zip
+*.log
+FOUNDRY-HANDOFF.md
+node_modules
+qa
+test

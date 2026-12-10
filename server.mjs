@@ -29,15 +29,17 @@ const types = {
   ".jpg": "image/jpeg",
   ".svg": "image/svg+xml",
 };
-async function body(req) {
+async function body(req, maxBytes) {
   if (req.headers["content-type"]?.split(";")[0] !== "application/json")
     throw new Problem(415, "Send JSON.");
+  if (Number(req.headers['content-length']) > maxBytes)
+    throw new Problem(413, "Request exceeds the size limit.");
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 2100000)
-      throw new Problem(413, "Report exceeds the upload limit.");
+    if (size > maxBytes)
+      throw new Problem(413, "Request exceeds the size limit.");
     chunks.push(chunk);
   }
   try {
@@ -52,10 +54,14 @@ function throttle() {
   const hits = new Map();
   return (key) => {
     const now = Date.now();
-    if (hits.size > 5000)
-      for (const [k, v] of hits) if (v.until <= now) hits.delete(k);
+    // Fixed windows are inserted in expiration order.
+    for (const [k, v] of hits) {
+      if (v.until > now) break;
+      hits.delete(k);
+    }
     const bucket = hits.get(key);
-    if (!bucket || bucket.until <= now) {
+    if (!bucket) {
+      if (hits.size >= 10000) throw new Problem(429, "Desk busy. Please retry in a minute.");
       hits.set(key, { count: 1, until: now + 60000 });
       return;
     }
@@ -63,7 +69,10 @@ function throttle() {
       throw new Problem(429, "Too many actions. Please wait a minute.");
   };
 }
-export function application({
+export function application(options) {
+  return http.createServer(requestHandler(options));
+}
+export function requestHandler({
   store = localStore(resolve(".data/cases.json")),
   analyze = imageReader(),
   secure = false,
@@ -71,7 +80,23 @@ export function application({
   const desk = service(store),
     limit = throttle();
   const staticFiles = new Map();
-  return http.createServer(async (req, res) => {
+  async function reviewPhoto(user, data) {
+    if (!data.photo) return analyze(data.photo, data.palette);
+    if (typeof data.photo !== "string" || data.photo.length > 2000000)
+      throw new Problem(400, "Invalid photo.");
+    // Reserve capacity transactionally before calling the external provider.
+    const now = Date.now();
+    await store.run(async (tx) => {
+      for (const [id, maximum] of [[user, 20], ["desk-total", 240]]) {
+        const previous = await tx.get("photoLimits", id);
+        const window = previous?.until > now ? previous : { id, count: 0, until: now + 3600000 };
+        if (window.count >= maximum) throw new Problem(429, "Photo limit reached. File with text or try later.");
+        tx.put("photoLimits", { ...window, count: window.count + 1 });
+      }
+    });
+    return analyze(data.photo, data.palette);
+  }
+  return async (req, res) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader(
@@ -129,22 +154,38 @@ export function application({
             (secure ? "; Secure" : ""),
         );
       const user = createHash("sha256").update(token).digest("hex");
-      if (req.method === "GET" && p === "/api/desk")
-        return json({
-          ...(await desk.dashboard(user, url.searchParams.get("demo") === "1")),
-          categories,
-          places,
-          questions,
+      if (req.method === "GET" && p === "/api/desk") {
+        const demo = url.searchParams.get("demo") === "1";
+        const previous = req.headers["if-none-match"];
+        const result = await desk.dashboard(user, demo, {
+          previous,
+          tagFor: (revision) => '"' + createHash("sha256").update("foundry-desk-v2")
+            .update(JSON.stringify([user, demo, revision])).digest("base64url") + '"',
         });
+        if (!result.dashboard) {
+          res.writeHead(304, { ETag: result.tag });
+          return res.end();
+        }
+        const payload = JSON.stringify({ ...result.dashboard, categories, places, questions });
+        const tag = result.tag ?? '"' + createHash("sha256").update(user).update(payload).digest("base64url") + '"';
+        res.setHeader("ETag", tag);
+        if (req.headers["if-none-match"] === tag) {
+          res.writeHead(304);
+          return res.end();
+        }
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        return res.end(payload);
+      }
       if (req.method !== "POST") throw new Problem(404, "Unknown endpoint.");
-      if (
-        req.headers.origin &&
-        new URL(req.headers.origin).host !== req.headers.host
-      )
+      const origin = req.headers.origin;
+      const expectedOrigin = (secure ? "https://" : "http://") + req.headers.host;
+      if (req.headers["sec-fetch-site"] === "cross-site" ||
+          (origin !== undefined && origin !== expectedOrigin))
         throw new Problem(403, "Cross-site request refused.");
-      limit(user);
       limit("ip:" + req.socket.remoteAddress);
-      const data = await body(req);
+      limit(user);
+      const acceptsPhoto = p === "/api/photos/analyze" || p === "/api/reports";
+      const data = await body(req, acceptsPhoto ? 2100000 : 4096);
       if (p === "/api/demo") {
         await desk.demo(user);
         return json({ message: "Practice case opened." });
@@ -153,13 +194,29 @@ export function application({
         await desk.replay(user, data.sharedClue === true);
         return json({ message: "Practice case restarted." });
       }
-      if (p === "/api/photos/analyze")
-        return json(await analyze(data.photo, data.palette));
+      if (p === "/api/photos/analyze") {
+        const analysis = await reviewPhoto(user, data);
+        if (!data.photo) return json(analysis);
+        const receipt = randomBytes(24).toString("hex");
+        await store.run(async (tx) => {
+          const previous = await tx.get("photoReviews", user);
+          const active = (previous?.entries ?? []).filter((entry) => entry.until > Date.now());
+          active.push({ receipt, analysis, until: Date.now() + 3600000 });
+          tx.put("photoReviews", { id: user, entries: active.slice(-20) });
+        });
+        return json({ ...analysis, receipt });
+      }
       if (p === "/api/reports") {
         const result = await desk.report(
           user,
           data,
-          await analyze(data.photo, data.palette),
+          async () => {
+            if (data.photoReceipt === undefined) return reviewPhoto(user, data);
+            const saved = await store.run((tx) => tx.get("photoReviews", user));
+            const entry = saved?.entries.find((item) => item.receipt === data.photoReceipt && item.until > Date.now());
+            if (!entry) throw new Problem(400, "Photo review expired. Choose the photo again.");
+            return entry.analysis;
+          },
         );
         return json(result, 201);
       }
@@ -189,7 +246,7 @@ export function application({
         error instanceof Problem ? error.status : 503,
       );
     }
-  });
+  };
 }
 if (
   process.argv[1] &&

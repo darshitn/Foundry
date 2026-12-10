@@ -167,6 +167,18 @@ test("Gemini diagnostics record the failure category without provider text or se
   assert.deepEqual(warn.mock.calls[0].arguments,
     ["foundry.gemini.failure", { httpStatus: 400, category: "invalid_api_key" }]);
 });
+test("a transient Gemini 503 retries once within the original deadline", async () => {
+  const signals = [];
+  const read = imageReader({ apiKey: "test-only", request: async (url, options) => {
+    assert.ok(url.endsWith("/gemini-3.5-flash-lite:generateContent"));
+    signals.push(options.signal);
+    if (signals.length === 1) return new Response(null, { status: 503 });
+    return Response.json({ candidates: [{ content: { parts: [{ text: '{"attributes":["canvas"]}' }] } }] });
+  } });
+  assert.equal((await read(photo)).status, "Gemini image analysis");
+  assert.equal(signals.length, 2);
+  assert.equal(signals[0], signals[1]);
+});
 test("Vertex uses service identity with a project-scoped endpoint", async () => {
   const analyze = imageReader({
     project: "sample-id",

@@ -1,4 +1,3 @@
-import { photoInput } from "./photo.js";
 const $ = (sel) => document.querySelector(sel);
 const esc = (value) =>
   String(value ?? "").replace(
@@ -39,10 +38,8 @@ const view = () =>
   Object.hasOwn(titles, location.hash.slice(1))
     ? location.hash.slice(1)
     : "desk";
-const date = (value) =>
-  new Intl.DateTimeFormat("en-IN", { month: "short", day: "numeric" }).format(
-    new Date(value),
-  );
+const caseDate = new Intl.DateTimeFormat("en-IN", { month: "short", day: "numeric" });
+const date = (value) => caseDate.format(new Date(value));
 let state,
   liveState,
   loadingVersion = 0;
@@ -254,18 +251,21 @@ function updateInbox(matches) {
     count ? `Match inbox, ${count} potential ${count === 1 ? "match" : "matches"}` : "Match inbox");
   return count;
 }
-function render() {
-  const page = view(),
-    real = liveState ?? state;
+function showPage(page) {
   $("#crumb").textContent = titles[page];
   document.title = titles[page] + " · Foundry";
   for (const link of document.querySelectorAll("[data-nav]")) {
     if (link.dataset.nav === page) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  const candidates = updateInbox(real.matches);
   $("#desk-view").hidden = page !== "desk";
   $("#other-view").hidden = page === "desk";
+}
+function render() {
+  const page = view();
+  const real = liveState ?? state;
+  showPage(page);
+  const candidates = updateInbox(real.matches);
   const newReport =
     '<button class="primary" data-report="lost">' +
     icon("plus") +
@@ -333,11 +333,19 @@ function render() {
   }
   icons();
 }
+let pendingFirstDesk;
+function readLiveDesk() {
+  if (liveState) return api("desk", undefined, liveState);
+  // The first response establishes the browser session. Share it with an early form open.
+  return pendingFirstDesk ??= api("desk").finally(() => { pendingFirstDesk = undefined; });
+}
 async function load({ silent = false } = {}) {
   const current = ++loadingVersion,
     page = view();
   try {
-    const real = await api("desk", undefined, liveState);
+    const real = page === "lab" && liveState && !silent
+      ? liveState
+      : await readLiveDesk();
     if (current !== loadingVersion) return;
     let next = real;
     if (page === "lab") {
@@ -374,21 +382,16 @@ function switchKind() {
   form.elements.answer.disabled = !found;
   form.elements.question.disabled = !found;
 }
-function openReport(kind) {
-  if (!liveState) {
-    say("The desk is still connecting. Please try again.");
-    return;
-  }
+function fillReportOptions(desk) {
+  if (form.elements.category.length) return;
   const option = (x) => "<option>" + esc(x) + "</option>";
-  if (!form.elements.category.length) {
-    form.elements.category.innerHTML = liveState.categories
-      .map(option)
-      .join("");
-    form.elements.place.innerHTML = liveState.places.map(option).join("");
-    form.elements.question.innerHTML = Object.entries(liveState.questions)
+  form.elements.category.innerHTML = desk.categories.map(option).join("");
+  form.elements.place.innerHTML = desk.places.map(option).join("");
+  form.elements.question.innerHTML = Object.entries(desk.questions)
       .map(([k, v]) => '<option value="' + esc(k) + '">' + esc(v) + "</option>")
       .join("");
-  }
+}
+async function openReport(kind) {
   form.elements.kind.value = kind;
   if (!form.elements.when.value) {
     const d = new Date();
@@ -399,6 +402,18 @@ function openReport(kind) {
   switchKind();
   $("#form-error").textContent = "";
   dialog.showModal();
+  if (liveState) return fillReportOptions(liveState);
+  const submit = form.querySelector("[type=submit]");
+  submit.disabled = form.elements.photo.disabled = true;
+  $("#form-error").textContent = "Loading report options…";
+  try {
+    fillReportOptions(await readLiveDesk());
+    $("#form-error").textContent = "";
+  } catch {
+    $("#form-error").textContent = "Could not load report options. Reopen the form to retry.";
+  } finally {
+    submit.disabled = form.elements.photo.disabled = false;
+  }
 }
 document.addEventListener("click", async (e) => {
   if (e.target.closest(".skip")) {
@@ -456,6 +471,7 @@ form.addEventListener("change", async (e) => {
   submit.disabled = true;
   $("#photo-status").textContent = "Reading photo…";
   try {
+    const { photoInput } = await import("./photo.js");
     const payload = await photoInput(file);
     const info = await api("photos/analyze", payload);
     if (version !== photoVersion) return;
@@ -556,9 +572,22 @@ $("#notice-link").addEventListener("click", (event) => {
 });
 window.addEventListener("hashchange", () => {
   say("");
-  load();
+  navigate();
   $("#main").focus({ preventScroll: true });
 });
+function navigate() {
+  const page = view();
+  if (liveState && page !== "lab") {
+    state = liveState;
+    render();
+    load({ silent: true });
+    return;
+  }
+  showPage(page);
+  if (page !== "desk")
+    $("#other-view").innerHTML = heading(titles[page], "Loading " + titles[page].toLowerCase() + "…");
+  load();
+}
 setInterval(() => {
   if (!document.hidden && !dialog.open) load({ silent: true });
 }, 30000);
@@ -568,4 +597,4 @@ $("#today").textContent = new Intl.DateTimeFormat("en-IN", {
   year: "numeric",
 }).format(new Date());
 icons();
-load();
+navigate();

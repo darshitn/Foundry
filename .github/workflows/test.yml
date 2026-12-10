@@ -16,6 +16,22 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: node --test
+      - run: node qa/matching-holdout.mjs
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright-core install --with-deps chromium
+      - run: pnpm run test:browser
 
   postgres:
     runs-on: ubuntu-latest

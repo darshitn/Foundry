@@ -1,4 +1,5 @@
-// Evaluation only. Keep these reports outside the matcher tuning fixtures.
+// Synthetic examples reused as regression fixtures after the initial evaluation.
+import assert from "node:assert/strict";
 import { service } from "../lib/recovery.mjs";
 import { localStore } from "../lib/store.mjs";
 
@@ -28,17 +29,18 @@ const queries = [
   ["Keys", "Mailbox opener", "On a purple lanyard", null],
   ["Book", "Poetry anthology", "Clothbound with a ribbon", null],
 ];
-let first = 0, alerted = 0, unrelatedAlerts = 0, absentWithAlerts = 0;
+let genuine = 0;
 for (const [category, title, description, index] of queries) {
   await desk.report(title, { ...base, category, title, description, kind: "lost" });
   const { matches } = await desk.dashboard(title);
   const expected = index === null ? undefined : found[index][1];
   const alerts = matches.filter((m) => m.hasIdentifyingDetail);
+  assert.deepEqual(alerts.map((match) => match.title), expected ? [expected] : [],
+    `Unexpected owner notifications for "${title}"`);
   if (expected) {
-    first += Number(matches[0]?.title === expected);
-    alerted += Number(alerts.some((m) => m.title === expected));
-  } else if (alerts.length) absentWithAlerts++;
-  unrelatedAlerts += alerts.filter((m) => m.title !== expected).length;
+    assert.equal(matches[0]?.title, expected, `Wrong first result for "${title}"`);
+    genuine++;
+  }
 }
-console.log({ genuine: 6, first, alerted, silent: 6 - alerted, absent: 3,
-  absentWithAlerts, unrelatedAlerts });
+console.log(`All ${genuine} genuine cases ranked first with exactly one correct alert. ` +
+  `All ${queries.length - genuine} absent items stayed quiet.`);

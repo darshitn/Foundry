@@ -4,7 +4,7 @@ Foundry helps campus finders and owners recover an item when several reports loo
 
 ## Run locally
 
-Use Node.js 22 or newer. The app has zero external runtime dependencies.
+Use Node.js 22 or newer. The local file-backed server uses Node built-ins. The Vercel entry point uses the PostgreSQL driver in the lockfile.
 
 ```sh
 node server.mjs
@@ -26,8 +26,8 @@ For the live flow, file one lost report and one found report in separate browser
 
 | Stage | Decision and implementation |
 | --- | --- |
-| Photo intake | The browser removes metadata by resizing the upload and computes a coarse color from the center of the image. The server calls Gemini for visible attributes when configured. The reporter can correct those attributes before filing. The app retains attributes, discarding the original image. Successful Gemini results are cached by content digest within the server instance. |
-| Candidate matching | On filing a report, the service queries the opposite report type in the same category and workspace, excludes the same reporter, and checks event order and a 21-day window. It compares location and normalized visual/text details. The inbox lists supporting evidence. |
+| Photo intake | The browser removes metadata by resizing the upload and computes a coarse color from the center of the image. The server calls Gemini for visible attributes when configured. The reporter can correct those attributes before filing. The app retains attributes, discarding the original image. Preview returns an opaque, session-bound receipt valid for one hour. Filing with that receipt reuses the reviewed result across instances without resending the image. The shared store enforces hourly preview/analysis budgets of 20 per session and 240 per desk. Text-only filing remains available. |
+| Candidate matching | On filing a report, the service queries the opposite report type in the same category and workspace, excludes the same reporter, and checks event order and a 21-day window. It compares location and normalized visual/text details. The inbox ranks candidates sharing identifying details ahead of weaker leads. A shared category, area, time or common color can support a possible lead. Only new candidates with identifying details trigger an owner alert. |
 | Ownership verification | The finder supplies a private answer. The server checks a salted scrypt digest after normalizing case, punctuation and spaces. Three incorrect answers put the claim into review. The limit follows the browser claimant and found item across refiled reports. All candidates sharing the same private evidence are held together. |
 | Pickup | Verification reserves the reports and closes competing matches. The finder redeems the owner's eight-digit code in one transaction. The code expires after 30 minutes and the verified owner can request a replacement. Five incorrect handoff attempts lock collection for in-person review. |
 
@@ -43,13 +43,23 @@ The suite includes an HTTP integration test with independent browser sessions. I
 
 ### Local evaluation results
 
-All 22 regression tests passed on the evaluated revision. Backend coverage was 94.68% of lines and 86.45% of branches across the HTTP server and the three modules in `lib/`. Reproduce the measurement with Node 24:
+All 29 regression tests passed on Node 22.16.0. Across the server and three backend modules, coverage was 94.88% of lines, 88.07% of branches and 94.12% of functions. These figures cover modules loaded by the Node test suite. The PostgreSQL adapter is exercised by the separate integration harness below. Reproduce with
 
 ```sh
 node --test --experimental-test-coverage --test-coverage-include="lib/*.mjs" --test-coverage-include="server.mjs"
 ```
 
-The browser suite starts an isolated in-memory desk and drives two separate Edge/Chromium sessions through photo intake, a wrong claim, verification and pickup. It also checks the ambiguous practice replay, keyboard focus, dialog dismissal and narrow-screen reflow. All ten audited screen states had zero axe-core violations under the configured WCAG A/AA and best-practice rule tags. This result covers the exercised screens. Screen-reader usability and live Google credentials require separate validation.
+The reconstructed benchmark files nine synthetic found reports through the production service. The correct item ranked first for 7/7 corresponding lost reports. The five absent items produced zero alerts and eight reviewable leads, including both library electronics candidates for the power bank. Fresh fixtures cover sparse reports, color, a cross-location photo detail, both arrival orders and older stored matches. The benchmark measures this inventory only.
+
+On a second synthetic set used for tuning, first-place accuracy rose from 6/8 to 8/8, silent genuine matches fell from three to zero, and unrelated alerts fell from four to zero. A separate evaluation against the frozen matcher ranked 5/6 genuine items first and alerted on 5/6. One of three absent reports raised an alert. There were two unrelated alerts across the nine queries. Run `node qa/matching-holdout.mjs` to reproduce. Both sets were authored locally. Reports from independent human participants remain unmeasured.
+
+Run `node qa/dashboard-benchmark.mjs` for the loopback polling benchmark. For 0, 20 and 100 candidates, full response bodies measured 703, 10,902 and 51,702 bytes. All 90 unchanged polls returned an empty HTTP 304 body. With 30 warm, sequential polls per size, local p95 before and after the change was 2.40 → 2.20 ms, 1.26 → 0.97 ms and 4.65 → 1.71 ms respectively. Each unchanged poll performed one version lookup and zero collection queries. Reports and matches update one version record per affected viewer in their transaction. All writers must support these updates when serving the same database. The ETag binds the viewer, workspace, response version and durable desk revision across instances. Change the response-version literal when changing its representation. Cold reads and active pickup codes take the full dashboard path. Hosted latency and billing remain unmeasured.
+
+A two-session HTTP test files identical cross-location found reports with and without a photo. The reviewed photo attribute creates the only match. The test verifies pickup, restarts the server on a temporary case file, then verifies the saved match and rejects code reuse. The Google transport uses a fixture response. The browser suite also checks that the shared photo detail appears on the claim card.
+
+The judge rehearsal in `qa/judge-flow.cjs` exercises the home-page practice button, a rejected claim, verified handoff, persistence after reload, the ambiguous-clue hold and reset at desktop and phone widths.
+
+The Edge suite passed 12 axe scans with zero violations, including desktop and 320px layouts. Two isolated sessions exercised the active owner's 30-second poll, quiet weak leads, one announcement per new strong arrival, the inbox link name, claim draft retention and focus, wrong answers, verified pickup and ambiguous claims. Actual Narrator speech and a billed Google photo round trip remain manual checks.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -61,36 +71,36 @@ The browser suite uses installed Microsoft Edge on Windows. On Linux, install Ch
 | Published scoring criterion | Evidence to inspect |
 | --- | --- |
 | Code quality | HTTP entry point in `server.mjs`, matching and lifecycle in `lib/recovery.mjs`, persistence in `lib/store.mjs`, and model integration in `lib/vision.mjs`. |
-| Security | Server-side provider identity, HTTP-only cookies, same-origin checks, upload caps, validated fields, private clue digests, claim authorization and transactional redemption. |
+| Security | Server-side provider identity, HTTP-only cookies, exact browser origin and cross-site checks, route-specific request size limits, bounded per-instance rate limiting, upload caps, validated fields, private clue digests, claim authorization and transactional redemption. |
 | Efficiency | Client-side photo resizing, bounded model cache, indexed report buckets, single-use reservations and no browser framework download. |
 | Testing | Run the unit, HTTP and provider contract tests in `test/`. |
 | Accessibility | Labeled controls, skip link, native modal and fieldsets, keyboard navigation, text status feedback and responsive layouts. |
 | Alignment | Report, shortlist, notify, verify and recover. The practice case and two-browser live flow use the same matching and claim code. |
-| Google services | Cloud Run hosts the HTTP app. Firestore persists case transitions. Vertex AI runs Gemini using the service identity. |
+| Google services | The Vercel entry point calls the Gemini Developer API server-side for photo analysis. The live provider and Vercel preview require separate verification. |
 
-## Deploy to Google Cloud
+## Vercel preview setup
 
-1. Sign in to [Google Cloud](https://console.cloud.google.com/projectcreate). Select an organizer-provided project or create a dedicated project named **PromptWars Lost and Found**. Copy its **Project ID**. Check [Billing](https://console.cloud.google.com/billing) for an active linked billing account. Cloud usage can incur charges.
-2. Open **Activate Cloud Shell** in the console's top bar. When the terminal is ready, select its **More** menu, choose **Upload**, and upload `foundry-source.zip`.
-3. Paste the commands below into Cloud Shell. Replace `YOUR_PROJECT_ID` with the actual ID. Use a fresh directory for the first upload. For later revisions, update the source in that directory before running the script again.
+1. Use a separate Neon database or branch for the preview. Run `db/postgres.sql` once with the schema owner's connection. Use a runtime role with schema usage and SELECT, INSERT and UPDATE on `foundry_records`. Use the TLS-enabled pooled connection string for that runtime role.
+2. Set `DATABASE_URL` and `GEMINI_API_KEY` in the Vercel project's Preview environment. An optional `GEMINI_MODEL` overrides the Gemini Developer API default. Keep all three server-side. Choose a Vercel function region near the Neon database.
+3. From the repository root, install with `pnpm install --frozen-lockfile`. The Vercel configuration routes requests to `api/index.mjs`, which uses secure session cookies. The local JSON store is independent. Existing real cases stay in their original store.
+4. After approval, deploy the preview and perform the live acceptance check below. Keep the preview database and the same preview origin for the redeploy check so browser session cookies still apply.
 
-```bash
-mkdir -p ~/foundry
-unzip -o ~/foundry-source.zip -d ~/foundry
-cd ~/foundry
-node --test
-bash deploy.sh YOUR_PROJECT_ID
-```
+### Reproduce PostgreSQL verification locally
 
-4. The script enables the Google APIs, provisions a Native Firestore database if needed, creates separate build and runtime identities, and deploys a public service named `foundry` in Mumbai. It uses the runtime identity for Vertex and Firestore. No downloaded service-account key is needed. Use a dedicated project where you have permission to enable APIs, create these identities, and deploy a public service. Organization policies may require help from the event administrator.
-5. Copy the printed **Cloud Run URL**. Check it signed out. Complete the practice case to test database writes. Upload an ordinary item photo in a new report and check the image-analysis status. If model access is restricted, choose a supported model from your project's Vertex AI Model Garden, then run `GEMINI_MODEL=MODEL_ID bash deploy.sh YOUR_PROJECT_ID`. The source deployment can be rerun after IAM changes propagate.
+Set `FOUNDRY_TEST_DATABASE_URL` to a **loopback-only**, disposable PostgreSQL connection with permission to create databases. Run `node qa/postgres.mjs`. The harness creates a uniquely named database, runs the schema, starts independent app processes, exercises conflicting claims and redemptions, and removes its own test database. Gemini is simulated.
 
-The default runtime model for Vertex is `gemini-2.5-flash`. For local development you can set a server-side `GEMINI_API_KEY` and optionally `GEMINI_MODEL`. Keep keys in the process environment. Model access and quota depend on the account. [Cloud Run source deployment](https://cloud.google.com/run/docs/deploying-source-code) · [Public access](https://cloud.google.com/run/docs/authenticating/public) · [Vertex global endpoint](https://cloud.google.com/vertex-ai/generative-ai/docs/learn/locations)
+On PostgreSQL 17.9, two competing claims produced one successful reservation. Two redemptions produced one successful pickup. The Vercel request handler subsequently read the recovered case after both prior processes exited. A session-bound receipt worked across processes with one provider call. A foreign receipt was rejected, and exhausting the shared budget returned HTTP 429 without calling the provider.
+
+In a local 10,000-report category with six eligible items, the SQL query returned six rows via an index scan. The bucket-only comparison returned 10,000. For 30 sequential service-level filings per implementation, p50/p95 were 32.78/42.51 ms before the date and state filter and 2.35/3.47 ms with it. All 60 filings produced six alert-eligible matches. These measurements exclude network transit to a hosted database.
+
+### Live acceptance check after deployment approval
+
+Use two separate browser profiles and retain both session cookies. In the owner profile, file a lost report describing a distinctive visible detail. In the finder profile, file a same-category text-only control at a different location with different wording and no shared detail. Check the owner's inbox after one poll. File another found report using the same wording and an original, non-sensitive item photo. Check **Gemini image analysis** and confirm the extracted detail matches the owner's wording before filing. Record the shared detail, the resulting owner alert and the difference from the control. Use a separate private clue for verification, redeem once as the finder and verify both reports show recovery. After an approved Vercel redeploy with the same PostgreSQL database, reopen both profiles and confirm the same case references, recovered state and spent code.
 
 ## Hackathon submission
 
 - Push the source to a **public GitHub repository**, keep **one branch**, and submit its HTTPS clone URL ending in **.git**. The repository must stay **under 10 MB**. Exclude local data, credentials and the source zip.
-- Submit the verified public **Cloud Run URL** and keep it live through the winners announcement.
+- Submit the verified public **Vercel URL** and keep it live through the winners announcement.
 - Publish a **public LinkedIn post** identifying The Lost & Found Detective, the recovery workflow and the technologies you actually used. Submit the post's permalink.
 - Submit while the dashboard shows **ON-GOING**. Read the first evaluation before changing anything. The **latest** scored submission counts, with at most two scored attempts.
 

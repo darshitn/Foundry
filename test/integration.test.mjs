@@ -284,7 +284,12 @@ test("Firestore queries decode existing records, merge staged changes and roll b
       assert.deepEqual(await tx.get("reports", "existing"), stored);
       assert.deepEqual(await tx.find("reports", "owner", "finder"), [stored]);
       tx.put("reports", { ...stored, owner: "other" });
-      tx.put("reports", { id: "new", owner: "finder" });
+      const staged = { id: "new", owner: "finder" };
+      tx.put("reports", staged);
+      staged.owner = "edited after put";
+      (await tx.get("reports", "new")).owner = "edited after get";
+      const queried = await tx.find("reports", "owner", "finder");
+      queried[0].owner = "edited after find";
       assert.deepEqual(await tx.find("reports", "owner", "finder"), [
         { id: "new", owner: "finder" },
       ]);

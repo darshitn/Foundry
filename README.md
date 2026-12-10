@@ -53,7 +53,7 @@ The suite includes an HTTP integration test with independent browser sessions. I
 
 ### Local evaluation results
 
-All 33 regression tests passed on Node 24.22.3. Across the server and three backend modules, coverage was 94.93% of lines, 88.03% of branches and 94.39% of functions. These figures cover modules loaded by the Node test suite. The PostgreSQL adapter is exercised by the separate integration harness below. Reproduce with
+All 34 regression tests passed on Node 24.22.3. Across the HTTP server and the four library modules loaded by the Node suite, coverage was 95.00% of lines, 88.74% of branches and 94.55% of functions. GitHub Actions runs the suite on Node 22, 24 and 26, with a separate PostgreSQL integration job. Reproduce coverage with
 
 ```sh
 node --test --experimental-test-coverage --test-coverage-include="lib/*.mjs" --test-coverage-include="server.mjs"
@@ -80,7 +80,7 @@ The browser suite uses installed Microsoft Edge on Windows. On Linux, install Ch
 
 | Published scoring criterion | Evidence to inspect |
 | --- | --- |
-| Code quality | HTTP entry point in `server.mjs`, matching and lifecycle in `lib/recovery.mjs`, persistence in `lib/store.mjs`, and model integration in `lib/vision.mjs`. |
+| Code quality | HTTP handling in `server.mjs`, matching policy in `lib/matching.mjs`, and claim and pickup transactions in `lib/recovery.mjs`. Storage adapters live in `lib/store.mjs` and `lib/postgres.mjs`. Google model integration lives in `lib/vision.mjs`. |
 | Security | Server-side provider identity, HTTP-only cookies, exact browser origin and cross-site checks, route-specific request size limits, bounded per-instance rate limiting, upload caps, validated fields, private clue digests, claim authorization and transactional redemption. |
 | Efficiency | Client-side photo resizing, bounded model cache, indexed report buckets, single-use reservations and no browser framework download. |
 | Testing | Run the unit, HTTP and provider contract tests in `test/`. |

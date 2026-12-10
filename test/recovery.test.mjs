@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { evidence, service } from "../lib/recovery.mjs";
+import { candidateWindow } from "../lib/matching.mjs";
 import { localStore } from "../lib/store.mjs";
 
 const now = Date.UTC(2026, 11, 10, 5);
@@ -67,6 +68,17 @@ test("matching uses date, location and normalized visual attributes", () => {
   assert.deepEqual(evidence(a, { ...b, category: "Bottle" }), []);
   assert.deepEqual(evidence(a, { ...b, when: "2026-11-01" }), []);
 });
+test("the indexed search and the matcher agree on both inclusive time boundaries", () => {
+  for (const report of [lost, found]) {
+    const [first, last] = candidateWindow(report).map(Date.parse);
+    for (const [time, expected] of [[first - 1, false], [first, true], [last, true], [last + 1, false]]) {
+      const counterpart = { ...report, when: new Date(time).toISOString() };
+      const reasons = report.kind === "lost" ? evidence(report, counterpart) : evidence(counterpart, report);
+      assert.equal(reasons.length > 0, expected);
+    }
+  }
+});
+
 test("reports match in either arrival order and never match their own author", async () => {
   const app = desk();
   await app.report("finder", found);
@@ -104,6 +116,8 @@ test("a public clue, future timestamp, and invalid category are rejected", async
   for (const item of [
     { ...found, description: "Has an amber sketchbook" },
     { ...lost, when: "2036-01-01" },
+    { ...lost, when: [lost.when] },
+    { ...found, question: ["contents"] },
     { ...lost, category: "unknown" },
   ]) {
     await assert.rejects(app.report("new", item), { status: 400 });

@@ -156,6 +156,17 @@ test("Gemini transport is cached, handles quota failures and validates image for
     status: 400,
   });
 });
+test("Gemini diagnostics record the failure category without provider text or secrets", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const reader = imageReader({
+    apiKey: "private-test-key",
+    request: async () => Response.json({ error: { message: "private provider text",
+      details: [{ reason: "API_KEY_INVALID" }] } }, { status: 400 }),
+  });
+  assert.deepEqual((await reader(photo, "black")).attributes, ["black"]);
+  assert.deepEqual(warn.mock.calls[0].arguments,
+    ["foundry.gemini.failure", { httpStatus: 400, category: "invalid_api_key" }]);
+});
 test("Vertex uses service identity with a project-scoped endpoint", async () => {
   const analyze = imageReader({
     project: "sample-id",

@@ -45,7 +45,9 @@ button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
-summary:focus-visible {
+summary:focus-visible,
+h1[tabindex]:focus-visible,
+h2[tabindex]:focus-visible {
   outline: 3px solid #124ccc;
   outline-offset: 3px;
 }
@@ -513,12 +515,18 @@ footer {
 footer span {
   padding: 0 7px;
 }
-#notice:not(:empty) {
+.notification:has(#notice:not(:empty)) {
   padding: 12px 15px;
   background: #eaf2db;
   border-left: 3px solid #64844f;
   margin-bottom: 18px;
   font-size: 14px;
+}
+#notice-link:not([hidden]) {
+  display: inline-block;
+  margin-top: 5px;
+  font-weight: 600;
+  text-decoration: underline;
 }
 .error {
   color: #9a351b;

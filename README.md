@@ -53,7 +53,7 @@ The suite includes an HTTP integration test with independent browser sessions. I
 
 ### Local evaluation results
 
-All 34 regression tests passed on Node 24.22.3. Across the HTTP server and the four library modules loaded by the Node suite, coverage was 95.00% of lines, 88.74% of branches and 94.55% of functions. GitHub Actions runs the suite on Node 22, 24 and 26, with a separate PostgreSQL integration job. Reproduce coverage with
+All 37 regression tests passed on Node 24.22.3. Across the HTTP server and the five library modules loaded by the Node suite, coverage was 95.29% of lines, 90.36% of branches and 94.78% of functions. GitHub Actions runs the backend tests and matching fixtures on Node 22, 24 and 26. Separate jobs exercise Chromium accessibility and PostgreSQL concurrency. Reproduce coverage with
 
 ```sh
 node --test --experimental-test-coverage --test-coverage-include="lib/*.mjs" --test-coverage-include="server.mjs"
@@ -63,13 +63,15 @@ The reconstructed benchmark files nine synthetic found reports through the produ
 
 On a second synthetic set used for tuning, first-place accuracy rose from 6/8 to 8/8, silent genuine matches fell from three to zero, and unrelated alerts fell from four to zero. Before the accessory rule change, the nine-query evaluation ranked and alerted on 5/6 genuine items, with two unrelated alerts. After reviewing those cases, we reused them as regression fixtures. The accessory rule eliminated both unrelated alerts. Normalizing common item and pattern terms subsequently raised rank-one results and genuine alerts to 6/6. All three absent-item reports stayed quiet. Run `node qa/matching-holdout.mjs` to reproduce. Both sets were authored locally. Reports from independent human participants remain unmeasured.
 
+The matcher prepares each incoming report once per filing. Across 30 warm local runs with 500 synthetic candidates, median comparison time fell from 6.28 to 2.60 ms for lost reports and from 5.94 to 2.37 ms for found reports. All 1,000 candidate comparisons returned identical evidence with and without reuse. Reproduce this CPU measurement with `node qa/matching-benchmark.mjs`.
+
 Run `node qa/dashboard-benchmark.mjs` for the loopback polling benchmark. For 0, 20 and 100 candidates, full response bodies measured 703, 10,902 and 51,702 bytes. All 90 unchanged polls returned an empty HTTP 304 body. With 30 warm, sequential polls per size, local p95 before and after the change was 2.40 → 2.20 ms, 1.26 → 0.97 ms and 4.65 → 1.71 ms respectively. Each unchanged poll performed one version lookup and zero collection queries. Reports and matches update one version record per affected viewer in their transaction. All writers must support these updates when serving the same database. The ETag binds the viewer, workspace, response version and durable desk revision across instances. Change the response-version literal when changing its representation. Cold reads and active pickup codes take the full dashboard path. Hosted latency and billing remain unmeasured.
 
 A two-session HTTP test files identical cross-location found reports with and without a photo. The reviewed photo attribute creates the only match. The test verifies pickup, restarts the server on a temporary case file, then verifies the saved match and rejects code reuse. The Google transport uses a fixture response. The browser suite also checks that the shared photo detail appears on the claim card.
 
 The judge rehearsal in `qa/judge-flow.cjs` exercises the home-page practice button, a rejected claim, verified handoff, persistence after reload, the ambiguous-clue hold and reset at desktop and phone widths.
 
-The Edge suite passed 12 axe scans with zero violations, including desktop and 320px layouts. Two isolated sessions exercised the active owner's 30-second poll, quiet weak leads, one announcement per new strong arrival, the inbox link name, claim draft retention and focus, wrong answers, verified pickup and ambiguous claims. Actual Narrator speech and a billed Google photo round trip remain manual checks.
+The Edge suite passed 15 axe scans with zero violations, including desktop and 320px layouts. Two isolated sessions exercised the active owner's 30-second poll, quiet weak leads, one announcement per new strong arrival, the inbox link name, claim draft retention and focus, wrong answers, verified pickup and ambiguous claims. A notification for one item opens and focuses its case heading. The keyboard tests cover an owner opening a second match while retaining a draft answer on the first, a finder opening a pickup notice, and the owner opening a recovery confirmation. Narrator speech remains a manual check.
 
 ```sh
 pnpm install --frozen-lockfile

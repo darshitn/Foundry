@@ -74,6 +74,35 @@ async function api(url, data, previous) {
 }
 function say(message) {
   $("#notice").textContent = message;
+  $("#notice-link").hidden = true;
+}
+
+function announceMatches(before, after) {
+  const previous = new Map(before.map((m) => [m.id, m.state]));
+  const arrivals = after.filter((m) => alertCandidate(m) && !previous.has(m.id));
+  const notices = [];
+  const cases = [...arrivals];
+  if (arrivals.length) {
+    notices.push(arrivals.length === 1
+      ? "New match in your inbox: " + arrivals[0].title + "."
+      : arrivals.length + " new matches in your inbox.");
+  }
+  for (const match of after) {
+    if (previous.get(match.id) === match.state) continue;
+    if (match.canRedeem && match.state === "verified") {
+      notices.push("Ready for pickup: " + match.title + ".");
+    } else if (match.canClaim && match.state === "recovered") {
+      notices.push("Pickup confirmed: " + match.title + ".");
+    } else continue;
+    cases.push(match);
+  }
+  if (!notices.length) return;
+  say(notices.join(" "));
+  const target = cases.length === 1 ? cases[0] : undefined;
+  const link = $("#notice-link");
+  link.textContent = target ? "Open match for " + target.title : "Open match inbox";
+  link.dataset.caseId = target?.id ?? "";
+  link.hidden = false;
 }
 function empty(title, detail, type = "folder") {
   return (
@@ -178,7 +207,7 @@ function caseCard(m) {
     "</p><p>" +
     esc(m.reasons.join(" · ")) +
     "</p>" +
-    (m.photoDetails?.length ? "<p>Matching photo detail: " + esc(m.photoDetails.join(", ")) + "</p>" : "") +
+    (m.photoDetails?.length ? "<p>Matching reviewed photo details: " + esc(m.photoDetails.join(", ")) + "</p>" : "") +
     action +
     "</article>"
   );
@@ -320,24 +349,7 @@ async function load({ silent = false } = {}) {
     }
     if (current !== loadingVersion || page !== view()) return;
     const changed = next !== state || real !== liveState;
-    if (silent && liveState) {
-      const previous = new Map(liveState.matches.map((m) => [m.id, m.state]));
-      const arrivals = real.matches.filter((m) => alertCandidate(m) && !previous.has(m.id));
-      const notices = [];
-      if (arrivals.length) {
-        notices.push(arrivals.length === 1
-          ? "New match in your inbox: " + arrivals[0].title + "."
-          : arrivals.length + " new matches in your inbox.");
-      }
-      for (const m of real.matches) {
-        if (previous.get(m.id) === m.state) continue;
-        if (m.canRedeem && m.state === "verified")
-          notices.push("Ready for pickup: " + m.title + ". Open your match inbox.");
-        if (m.canClaim && m.state === "recovered")
-          notices.push("Pickup confirmed: " + m.title + ".");
-      }
-      if (notices.length) say(notices.join(" "));
-    }
+    if (silent && liveState) announceMatches(liveState.matches, real.matches);
     liveState = real;
     if (
       silent &&
@@ -415,6 +427,15 @@ document.addEventListener("click", async (e) => {
     }
   }
 });
+function photoStatusMessage(info) {
+  if (info.status === "Gemini image analysis")
+    return "Gemini image analysis. Gemini suggested these visible details. Edit them before filing.";
+  if (info.status === "Gemini unavailable · local color")
+    return "Gemini unavailable · local color. Local color analysis only — add missing visible details before filing.";
+  if (info.status === "Local color analysis")
+    return "Local color analysis only. Add missing visible details before filing.";
+  return info.status + ". Edit visible details before filing.";
+}
 let selectedPhoto,
   photoVersion = 0;
 form.addEventListener("change", async (e) => {
@@ -428,6 +449,7 @@ form.addEventListener("change", async (e) => {
   const file = form.elements.photo.files[0];
   $("#photo-review").hidden = !file;
   if (!file) {
+    $("#photo-status").textContent = "";
     submit.disabled = false;
     return;
   }
@@ -439,12 +461,12 @@ form.addEventListener("change", async (e) => {
     if (version !== photoVersion) return;
     selectedPhoto = { photoReceipt: info.receipt };
     form.elements.visualDetails.value = info.attributes.join(", ");
-    $("#photo-status").textContent =
-      info.status + ". Correct visible details before filing.";
+    $("#photo-status").textContent = photoStatusMessage(info);
   } catch (err) {
     if (version !== photoVersion) return;
     form.elements.photo.value = "";
     $("#photo-review").hidden = true;
+    $("#photo-status").textContent = "";
     $("#form-error").textContent = err.message;
   } finally {
     if (version === photoVersion) submit.disabled = false;
@@ -474,6 +496,7 @@ form.addEventListener("submit", async (e) => {
     form.reset();
     selectedPhoto = undefined;
     $("#photo-review").hidden = true;
+    $("#photo-status").textContent = "";
     delete form.dataset.requestId;
     dialog.close();
     history.replaceState(null, "", "#reports");
@@ -511,6 +534,25 @@ $("#other-view").addEventListener("submit", async (e) => {
     button.disabled = false;
     if (err.status === 409 || err.status === 429) await load();
   }
+});
+$("#notice-link").addEventListener("click", (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  event.preventDefault();
+  const id = event.currentTarget.dataset.caseId;
+  // A poll can defer a redraw while someone types a private answer.
+  // Keep drafts on this page only, for cards that still accept that action.
+  const drafts = [...document.querySelectorAll("#other-view form input[id]")]
+    .filter((input) => input.value)
+    .map((input) => [input.id, input.value]);
+  if (view() !== "matches") history.pushState(null, "", "#matches");
+  state = liveState;
+  render();
+  for (const [inputId, value] of drafts) {
+    const input = document.getElementById(inputId);
+    if (input) input.value = value;
+  }
+  say("");
+  (document.getElementById("case-" + id) ?? $("#other-view h1")).focus();
 });
 window.addEventListener("hashchange", () => {
   say("");

@@ -1,0 +1,55 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { request } from "node:http";
+import { application } from "../server.mjs";
+import { localStore } from "../lib/store.mjs";
+
+async function openDesk(t) {
+  const server = application({ store: localStore() });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const root = "http://127.0.0.1:" + server.address().port;
+  const desk = await fetch(root + "/api/desk");
+  const cookie = desk.headers.get("set-cookie").split(";")[0];
+  return { root, cookie };
+}
+
+test("report intake preserves Unicode and rejects invalid encoding and cross-origin writes", async (t) => {
+  const { root, cookie } = await openDesk(t);
+  const report = JSON.stringify({
+    kind: "lost", category: "Bag", place: "Library", when: new Date().toISOString(),
+    title: "Blue café satchel", description: "Canvas bag with woven straps",
+  });
+  const headers = { cookie, "content-type": "Application/JSON; charset=utf-8" };
+  const post = (body, extraHeaders) => fetch(root + "/api/reports", {
+    method: "POST", headers: { ...headers, ...extraHeaders }, body,
+  });
+  const damaged = Buffer.from(report);
+  damaged[damaged.indexOf(Buffer.from("é"))] = 0xff;
+  assert.equal((await post(damaged)).status, 400);
+  assert.equal((await post(report, { origin: "https://unrelated.example" })).status, 403);
+  const snapshot = await fetch(root + "/api/desk", { headers: { cookie } });
+  assert.deepEqual((await snapshot.json()).reports, []);
+  const accepted = await post(report);
+  assert.equal(accepted.status, 201);
+  assert.equal((await accepted.json()).title, "Blue café satchel");
+});
+
+test("a streamed action over the byte limit receives a JSON size error", async (t) => {
+  const { root, cookie } = await openDesk(t);
+  const upload = request(root + "/api/demo", {
+    method: "POST", headers: { cookie, "content-type": "application/json" },
+  });
+  const received = once(upload, "response");
+  upload.write('{"note":"');
+  upload.end("x".repeat(4096) + '"}');
+  const [response] = await received;
+  assert.equal(response.statusCode, 413);
+  let payload = "";
+  for await (const chunk of response) payload += chunk;
+  assert.deepEqual(JSON.parse(payload), { error: "Request exceeds the size limit." });
+  const snapshot = await fetch(root + "/api/desk?demo=1", { headers: { cookie } });
+  assert.deepEqual((await snapshot.json()).reports, []);
+});

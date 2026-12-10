@@ -12,6 +12,7 @@ import {
   questions,
 } from "./lib/recovery.mjs";
 import { imageReader } from "./lib/vision.mjs";
+import { readJsonObject } from "./lib/request-body.mjs";
 
 const assets = fileURLToPath(new URL("./public/", import.meta.url));
 const files = new Set([
@@ -29,27 +30,6 @@ const types = {
   ".jpg": "image/jpeg",
   ".svg": "image/svg+xml",
 };
-async function body(req, maxBytes) {
-  if (req.headers["content-type"]?.split(";")[0] !== "application/json")
-    throw new Problem(415, "Send JSON.");
-  if (Number(req.headers['content-length']) > maxBytes)
-    throw new Problem(413, "Request exceeds the size limit.");
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > maxBytes)
-      throw new Problem(413, "Request exceeds the size limit.");
-    chunks.push(chunk);
-  }
-  try {
-    const data = JSON.parse(Buffer.concat(chunks));
-    if (!data || Array.isArray(data) || typeof data !== "object") throw Error();
-    return data;
-  } catch {
-    throw new Problem(400, "Invalid JSON report.");
-  }
-}
 function throttle() {
   const hits = new Map();
   return (key) => {
@@ -185,7 +165,7 @@ export function requestHandler({
       limit("ip:" + req.socket.remoteAddress);
       limit(user);
       const acceptsPhoto = p === "/api/photos/analyze" || p === "/api/reports";
-      const data = await body(req, acceptsPhoto ? 2100000 : 4096);
+      const data = await readJsonObject(req, acceptsPhoto ? 2100000 : 4096);
       if (p === "/api/demo") {
         await desk.demo(user);
         return json({ message: "Practice case opened." });
@@ -231,6 +211,8 @@ export function requestHandler({
         );
       throw new Problem(404, "Unknown endpoint.");
     } catch (error) {
+      if (error instanceof Problem && error.status === 413 && req.httpVersionMajor === 1)
+        res.setHeader("Connection", "close");
       if (!(error instanceof Problem))
         console.error(
           "Request failed:",

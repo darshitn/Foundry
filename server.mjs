@@ -15,14 +15,14 @@ import { isPublicAsset, sendPublicAsset } from "./lib/public-assets.mjs";
 import { photoReviews } from "./lib/photo-reviews.mjs";
 import { readJsonObject } from "./lib/request-body.mjs";
 
-function throttle() {
+function createRateLimiter() {
   const hits = new Map();
   return (key) => {
     const now = Date.now();
     // Fixed windows are inserted in expiration order.
-    for (const [k, v] of hits) {
-      if (v.until > now) break;
-      hits.delete(k);
+    for (const [keyToExpire, window] of hits) {
+      if (window.until > now) break;
+      hits.delete(keyToExpire);
     }
     const bucket = hits.get(key);
     if (!bucket) {
@@ -34,6 +34,46 @@ function throttle() {
       throw new Problem(429, "Too many actions. Please wait a minute.");
   };
 }
+function sessionUser(req, res, secure) {
+  const session = req.headers.cookie?.match(
+    /(?:^|;\s*)foundry=([a-f0-9]{64})(?:;|$)/,
+  )?.[1];
+  if (!session && req.method !== "GET")
+    throw new Problem(401, "Open the desk before submitting.");
+  const token = session ?? randomBytes(32).toString("hex");
+  if (!session)
+    res.setHeader(
+      "Set-Cookie",
+      "foundry=" +
+        token +
+        "; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000" +
+        (secure ? "; Secure" : ""),
+    );
+  return createHash("sha256").update(token).digest("hex");
+}
+
+async function sendDashboard(desk, user, demo, req, res) {
+  const previous = req.headers["if-none-match"];
+  const result = await desk.dashboard(user, demo, {
+    previous,
+    tagFor: (revision) => '"' + createHash("sha256").update("foundry-desk-v3")
+      .update(JSON.stringify([user, demo, revision])).digest("base64url") + '"',
+  });
+  if (!result.dashboard) {
+    res.writeHead(304, { ETag: result.tag });
+    return res.end();
+  }
+  const payload = JSON.stringify({ ...result.dashboard, categories, places, questions });
+  const tag = result.tag ?? '"' + createHash("sha256").update(user).update(payload).digest("base64url") + '"';
+  res.setHeader("ETag", tag);
+  if (previous === tag) {
+    res.writeHead(304);
+    return res.end();
+  }
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  return res.end(payload);
+}
+
 export function application(options) {
   return http.createServer(requestHandler(options));
 }
@@ -43,7 +83,7 @@ export function requestHandler({
   secure = false,
 } = {}) {
   const desk = service(store);
-  const limit = throttle();
+  const limit = createRateLimiter();
   const staticFiles = new Map();
   const photos = photoReviews(store, analyze);
   return async (req, res) => {
@@ -70,42 +110,10 @@ export function requestHandler({
         return;
       }
       if (!pathname.startsWith("/api/")) throw new Problem(404, "Page not found.");
-      const session = req.headers.cookie?.match(
-        /(?:^|;\s*)foundry=([a-f0-9]{64})(?:;|$)/,
-      )?.[1];
-      if (!session && req.method !== "GET")
-        throw new Problem(401, "Open the desk before submitting.");
-      const token = session ?? randomBytes(32).toString("hex");
-      if (!session)
-        res.setHeader(
-          "Set-Cookie",
-          "foundry=" +
-            token +
-            "; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000" +
-            (secure ? "; Secure" : ""),
-        );
-      const user = createHash("sha256").update(token).digest("hex");
+      const user = sessionUser(req, res, secure);
       if (req.method === "GET" && pathname === "/api/desk") {
-        const demo = url.searchParams.get("demo") === "1";
-        const previous = req.headers["if-none-match"];
-        const result = await desk.dashboard(user, demo, {
-          previous,
-          tagFor: (revision) => '"' + createHash("sha256").update("foundry-desk-v3")
-            .update(JSON.stringify([user, demo, revision])).digest("base64url") + '"',
-        });
-        if (!result.dashboard) {
-          res.writeHead(304, { ETag: result.tag });
-          return res.end();
-        }
-        const payload = JSON.stringify({ ...result.dashboard, categories, places, questions });
-        const tag = result.tag ?? '"' + createHash("sha256").update(user).update(payload).digest("base64url") + '"';
-        res.setHeader("ETag", tag);
-        if (req.headers["if-none-match"] === tag) {
-          res.writeHead(304);
-          return res.end();
-        }
-        res.setHeader("Content-Type", "application/json; charset=utf-8");
-        return res.end(payload);
+        await sendDashboard(desk, user, url.searchParams.get("demo") === "1", req, res);
+        return;
       }
       if (req.method !== "POST") throw new Problem(404, "Unknown endpoint.");
       const origin = req.headers.origin;
@@ -132,14 +140,11 @@ export function requestHandler({
       }
       const route =
         /^\/api\/matches\/([a-f0-9]{32})\/(verify|redeem|renew)$/.exec(pathname);
-      if (route?.[2] === "renew") return json(await desk.renew(user, route[1]));
-      if (route)
-        return json(
-          route[2] === "verify"
-            ? await desk.verify(user, route[1], data.answer)
-            : await desk.redeem(user, route[1], data.code),
-        );
-      throw new Problem(404, "Unknown endpoint.");
+      if (!route) throw new Problem(404, "Unknown endpoint.");
+      const [, matchId, action] = route;
+      if (action === "renew") return json(await desk.renew(user, matchId));
+      if (action === "verify") return json(await desk.verify(user, matchId, data.answer));
+      return json(await desk.redeem(user, matchId, data.code));
     } catch (error) {
       if (error instanceof Problem && error.status === 413 && req.httpVersionMajor === 1)
         res.setHeader("Connection", "close");

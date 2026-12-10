@@ -1,33 +1,6 @@
+import { deskSummary, escapeHtml, heading, recentReports, renderIcons, workspaceContent } from "./desk-views.js";
+
 const $ = (sel) => document.querySelector(sel);
-const esc = (value) =>
-  String(value ?? "").replace(
-    /[&<>"']/g,
-    (ch) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        ch
-      ],
-  );
-const glyphs = {
-  desk: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
-  folder: '<path d="M3 7V5h7l2 3h9v11H3z"/>',
-  match: '<circle cx="9" cy="9" r="5"/><path d="m13 13 6 6M17 4h4v4"/>',
-  flask: '<path d="M9 3h6m-5 0v6L4 19q-1 2 2 2h12q3 0 2-2l-6-10V3M7 15h10"/>',
-  campus: '<path d="m2 9 10-6 10 6H2zm3 11h14M7 11v6m5-6v6m5-6v6"/>',
-  panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
-  plus: '<path d="M12 5v14m-7-7h14"/>',
-  arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
-  bag: '<rect x="5" y="8" width="14" height="13" rx="3"/><path d="M9 8V6a3 3 0 0 1 6 0v2m-7 7h8"/>',
-  check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
-  file: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/>',
-};
-function icons() {
-  for (const element of document.querySelectorAll("i[data-icon]:empty"))
-    element.innerHTML =
-      '<svg aria-hidden="true" viewBox="0 0 24 24">' +
-      (glyphs[element.dataset.icon] ?? glyphs.file) +
-      "</svg>";
-}
-const icon = (name) => '<i aria-hidden="true" data-icon="' + name + '"></i>';
 const titles = {
   desk: "Recovery desk",
   reports: "My reports",
@@ -38,11 +11,9 @@ const view = () =>
   Object.hasOwn(titles, location.hash.slice(1))
     ? location.hash.slice(1)
     : "desk";
-const caseDate = new Intl.DateTimeFormat("en-IN", { month: "short", day: "numeric" });
-const date = (value) => caseDate.format(new Date(value));
-let state,
-  liveState,
-  loadingVersion = 0;
+let state;       // Snapshot for the active page (live desk or practice case).
+let liveState;   // Live inbox updates also arrive while the practice case is open.
+let loadingVersion = 0;
 const form = $("#report-form"),
   dialog = $("#report-dialog");
 const dashboardTags = new WeakMap();
@@ -101,110 +72,6 @@ function announceMatches(before, after) {
   link.dataset.caseId = target?.id ?? "";
   link.hidden = false;
 }
-function empty(title, detail, type = "folder") {
-  return [
-    `<div class="empty"><span class="square">${icon(type)}</span>`,
-    `<div><strong>${esc(title)}</strong><p>${esc(detail)}</p></div></div>`,
-  ].join("");
-}
-
-function reportRow(report, headingTag) {
-  const type = report.category === "Bag" ? "bag" : "file";
-  const reference = `${report.kind.toUpperCase()} / ${report.ref}`;
-  const details = `${report.place} · ${date(report.when)} · ${report.imageStatus}`;
-  return [
-    `<article class="row"><span class="square">${icon(type)}</span>`,
-    `<div><span class="ref">${esc(reference)}</span>`,
-    `<${headingTag}>${esc(report.title)}</${headingTag}><p>${esc(details)}</p>`,
-    report.attributes?.length ? `<p>Visual details: ${esc(report.attributes.join(", "))}</p>` : "",
-    `</div><span class="pill">${esc(report.state)}</span></article>`,
-  ].join("");
-}
-
-function claimControls(match, demo) {
-  const id = esc(match.id);
-  const controls = [];
-  if (match.state === "candidate" && match.canClaim) {
-    controls.push(
-      `<form data-action="verify" data-id="${id}"><label for="a-${id}">${esc(match.question)}</label>`,
-      `<div class="answer"><input id="a-${id}" name="answer" required maxlength="100" autocomplete="off" placeholder="Enter your private answer">`,
-      '<button class="primary">Verify claim</button></div></form>',
-    );
-  }
-  if (match.state === "verified" && match.code) {
-    controls.push(
-      "<p>Your single-use pickup code · valid for 30 minutes from issue</p>",
-      `<strong class="code">${esc(match.code)}</strong>`,
-    );
-  }
-  if (match.pickupExpired) {
-    controls.push(match.canClaim
-      ? `<form data-action="renew" data-id="${id}"><p>Your pickup code expired.</p><button class="outline">Get a fresh pickup code</button></form>`
-      : "<p>The pickup code expired. Ask the owner to generate a fresh code.</p>");
-  }
-  if (match.pickupLocked)
-    controls.push("<p>Pickup locked after five incorrect codes. Bring the item and identifying evidence to the campus desk.</p>");
-  if (match.state === "verified" && match.canRedeem && !match.pickupExpired && !match.pickupLocked) {
-    const label = demo ? "Practice the finder’s handoff" : "Enter the owner’s pickup code";
-    controls.push(
-      `<form data-action="redeem" data-id="${id}"><label for="p-${id}">${label}</label>`,
-      `<div class="answer"><input id="p-${id}" name="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required autocomplete="off">`,
-      '<button class="primary">Confirm pickup</button></div></form>',
-    );
-  }
-  if (match.state === "review")
-    controls.push("<p>Bring additional identifying evidence to the campus desk for an in-person review. Online pickup is locked.</p>");
-  if (match.state === "recovered")
-    controls.push("<p>Pickup completed. The code has expired.</p>");
-  return controls.join("");
-}
-
-function caseCard(match, demo) {
-  const id = esc(match.id);
-  const status = match.state === "candidate" && !match.hasIdentifyingDetail ? "Possible lead" : match.state;
-  const location = "Found at " + match.place + (match.foundWhen ? " · " + date(match.foundWhen) : "");
-  return [
-    `<article class="case" aria-labelledby="case-${id}"><div class="case-top">`,
-    `<span class="ref">MATCH / ${esc(match.ref)}</span><span class="pill">${esc(status)}</span></div>`,
-    `<h2 tabindex="-1" id="case-${id}">${esc(match.title)}</h2><p>${esc(match.lostTitle)}</p>`,
-    `<p>${esc(location)}</p><p>${esc(match.reasons.join(" · "))}</p>`,
-    match.photoDetails?.length ? `<p>Matching reviewed photo details: ${esc(match.photoDetails.join(", "))}</p>` : "",
-    claimControls(match, demo),
-    "</article>",
-  ].join("");
-}
-function practiceNote(state) {
-  const note = (title, body) =>
-    '<details class="instructions" open><summary>' + title + '</summary><p>' + body + '</p></details>';
-  if (state.matches.some((m) => m.state === "recovered"))
-    return note("Pickup complete", "The verified bag was returned. Its pickup code has been used and the competing claim is closed. Replay with identical clues to see when the desk holds both bags.");
-  const verified = state.matches.find((m) => m.state === "verified");
-  if (verified) {
-    if (verified.pickupLocked) return note("Pickup locked", "The pickup attempt limit was reached. Restart the practice case to try again.");
-    if (verified.pickupExpired) return note("Code expired", "Generate a fresh code on the verified bag to continue the handoff.");
-    return note("Ready for pickup", "You verified ownership. Now act as the finder and enter the eight-digit code on the verified bag to record the handoff.");
-  }
-  if (state.sharedClue && state.matches.every((m) => m.state === "review") && state.matches.length)
-    return note("Both claims held", "Neither bag has a pickup code. The desk requires further evidence in person. Restart the original case to try the single-owner handoff.");
-  if (state.matches.some((m) => m.state === "review"))
-    return note("Claim under review", "Claims marked for review require an in-person check. Restart the original case to try again.");
-  return note("Owner’s case note",
-    "You lost a black backpack outside the library. You remember a <strong>violet notebook</strong> in its front pocket. " +
-    (state.sharedClue
-      ? "In this replay both bags contain one. Submit the clue and check whether either bag is released."
-      : "Try a generic clue, then use the detail you remember to claim bag A."));
-}
-function heading(title, detail, button = "") {
-  return (
-    '<div class="heading"><div><h1 tabindex="-1">' +
-    esc(title) +
-    "</h1><p>" +
-    esc(detail) +
-    "</p></div>" +
-    button +
-    "</div>"
-  );
-}
 function alertCandidate(match) {
   return match.canClaim && match.state === "candidate" && match.hasIdentifyingDetail;
 }
@@ -230,72 +97,13 @@ function render() {
   const real = liveState ?? state;
   showPage(page);
   const candidates = updateInbox(real.matches);
-  const newReport =
-    '<button class="primary" data-report="lost">' +
-    icon("plus") +
-    "New report</button>";
   if (page === "desk") {
-    const stats = [
-      [
-        "Open reports",
-        real.reports.filter((r) => r.state === "open").length,
-        "folder",
-      ],
-      ["Potential matches", candidates, "match"],
-      [
-        "Recovered items",
-        real.matches.filter((m) => m.state === "recovered").length,
-        "check",
-      ],
-    ];
-    $("#stats").innerHTML = stats
-      .map(
-        ([name, n, i]) =>
-          '<div class="stat"><dt>' + icon(i) +
-          name +
-          "</dt><dd>" +
-          n +
-          "</dd></div>",
-      )
-      .join("");
-    $("#recent").innerHTML =
-      real.reports.slice(0, 3).map(report => reportRow(report, "h3")).join("") ||
-      empty(
-        "Your casebook is empty",
-        "File a lost or found report to start tracking an item.",
-      );
-  } else if (page === "reports") {
-    $("#other-view").innerHTML =
-      heading(
-        titles[page],
-        "Lost and found reports filed from this browser.",
-        newReport,
-      ) +
-      (state.reports.map(report => reportRow(report, "h2")).join("") ||
-        empty("No reports yet", "File a report to open a case."));
-  } else if (page === "matches") {
-    $("#other-view").innerHTML =
-      heading(
-        titles[page],
-        "Shared item details trigger match alerts. Possible leads are also listed for review.",
-      ) +
-      (state.matches.map(match => caseCard(match, state.demo)).join("") ||
-        empty(
-          "No matches yet",
-          "New reports are checked automatically. Possible matches will appear here.",
-          "match",
-        ));
+    $("#stats").innerHTML = deskSummary(real, candidates);
+    $("#recent").innerHTML = recentReports(real.reports);
   } else {
-    $("#other-view").innerHTML =
-      heading(
-        "The lookalike backpacks",
-        "Practice case 001 · A private simulation for this browser.",
-      ) +
-      practiceNote(state) +
-      state.matches.map(match => caseCard(match, state.demo)).join("") +
-      '<div class="replay-actions"><button class="outline" data-replay="shared">Replay with identical clues</button><button class="outline" data-replay="original">Restart original case</button></div>';
+    $("#other-view").innerHTML = workspaceContent(page, titles[page], state);
   }
-  icons();
+  renderIcons();
 }
 let pendingFirstDesk;
 function readLiveDesk() {
@@ -348,11 +156,11 @@ function switchKind() {
 }
 function fillReportOptions(desk) {
   if (form.elements.category.length) return;
-  const option = (x) => "<option>" + esc(x) + "</option>";
+  const option = (x) => "<option>" + escapeHtml(x) + "</option>";
   form.elements.category.innerHTML = desk.categories.map(option).join("");
   form.elements.place.innerHTML = desk.places.map(option).join("");
   form.elements.question.innerHTML = Object.entries(desk.questions)
-      .map(([k, v]) => '<option value="' + esc(k) + '">' + esc(v) + "</option>")
+      .map(([k, v]) => '<option value="' + escapeHtml(k) + '">' + escapeHtml(v) + "</option>")
       .join("");
 }
 async function openReport(kind) {
@@ -560,5 +368,5 @@ $("#today").textContent = new Intl.DateTimeFormat("en-IN", {
   month: "short",
   year: "numeric",
 }).format(new Date());
-icons();
+renderIcons();
 navigate();

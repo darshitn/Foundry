@@ -27,6 +27,23 @@ function nearestColor(pixels, offset) {
   }
   return nearest;
 }
+function dominantColor(ctx, width, height) {
+  const pixels = ctx.getImageData(0, 0, width, height).data;
+  const counts = {};
+  const stepX = Math.max(1, Math.floor(width / 20));
+  const stepY = Math.max(1, Math.floor(height / 20));
+
+  // Sample the center half of the resized image, where the item usually sits.
+  for (let y = Math.floor(height * 0.25); y < height * 0.75; y += stepY) {
+    for (let x = Math.floor(width * 0.25); x < width * 0.75; x += stepX) {
+      const offset = (y * width + x) * 4;
+      const color = nearestColor(pixels, offset);
+      counts[color] = (counts[color] ?? 0) + 1;
+    }
+  }
+  return Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+}
+
 export async function photoInput(file) {
   if (!file?.size) return {};
   if (
@@ -44,27 +61,10 @@ export async function photoInput(file) {
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const counts = {};
-    const w = canvas.width,
-      h = canvas.height;
-    const pixels = ctx.getImageData(0, 0, w, h).data;
-    for (
-      let y = Math.floor(h * 0.25);
-      y < h * 0.75;
-      y += Math.max(1, Math.floor(h / 20))
-    )
-      for (
-        let x = Math.floor(w * 0.25);
-        x < w * 0.75;
-        x += Math.max(1, Math.floor(w / 20))
-      ) {
-        const p = (y * w + x) * 4;
-        const nearest = nearestColor(pixels, p);
-        counts[nearest] = (counts[nearest] ?? 0) + 1;
-      }
+    const color = dominantColor(ctx, canvas.width, canvas.height);
     return {
       photo: canvas.toDataURL("image/jpeg", 0.75),
-      palette: Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0],
+      palette: color,
     };
   } finally {
     bitmap.close();

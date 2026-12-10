@@ -83,9 +83,12 @@ For database checks, set `FOUNDRY_TEST_DATABASE_URL` to a **disposable, loopback
 
 | Component | Source |
 | --- | --- |
-| Browser desk, report form, keyboard focus, and in-app notifications | [public/app.js](public/app.js) |
+| Browser navigation, report form, keyboard focus, and notifications | [app.js](public/app.js) |
+| Desk, report, match, and practice-case markup | [desk-views.js](public/desk-views.js) |
 | HTTP routes, session cookies, origin checks, and bounded JSON intake | [server.mjs](server.mjs) · [request-body.mjs](lib/request-body.mjs) |
 | Candidate eligibility, shared photo evidence, and match reasons | [matching.mjs](lib/matching.mjs) |
-| Claim verification, ambiguous evidence, reservations, and redemption | [recovery.mjs](lib/recovery.mjs) |
-| Google photo integration and fallback behavior | [vision.mjs](lib/vision.mjs) |
+| Report filing, ownership verification, and reservations | [recovery.mjs](lib/recovery.mjs) |
+| Pickup code lifetime and attempt limits | [pickup.mjs](lib/pickup.mjs) |
+| Dashboard queries, ranking, and fields visible to each participant | [dashboard-views.mjs](lib/dashboard-views.mjs) |
+| Photo review receipts, quotas, and Google image analysis | [photo-reviews.mjs](lib/photo-reviews.mjs) · [vision.mjs](lib/vision.mjs) |
 | Durable storage and atomic transactions | [postgres.mjs](lib/postgres.mjs) · [store.mjs](lib/store.mjs) |

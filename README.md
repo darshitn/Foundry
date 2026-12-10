@@ -8,7 +8,7 @@ Open **Practice case** to try the two-backpack simulation. Answer **black backpa
 
 For the live photo comparison, use the [two-profile preview check](#live-acceptance-check-after-deployment-approval). Start with a text-only control and repeat with the same wording and an original item photo. Observe the extracted detail, the owner's automatic inbox alert, private verification, and the single-use pickup.
 
-**Hosted check, 10 December 2026.** The [Foundry site](https://foundry-pearl-two.vercel.app/) served its homepage, and its browser JavaScript matched revision `f06c485` byte for byte. Both `/api/desk` and `/healthz` returned HTTP 500 with Vercel's `FUNCTION_INVOCATION_FAILED`. The backend revision is unconfirmed. The check stopped before photo upload, so live Gemini, notification and pickup remain unverified.
+**Hosted check, 10 December 2026.** Two independent sessions exercised the [production site](https://foundry-pearl-two.vercel.app/) over HTTP. The text-only control produced no matching carrier. With the bundled backpack image, live Gemini returned black, canvas and backpack. Black and canvas contributed to the match across campus areas. An incorrect private answer kept pickup locked. The correct answer enabled one pickup, a second redemption returned 409, and both sessions subsequently read the recovered state. An earlier request fell back to local color. Persistence across a later redeploy and browser notification timing were outside this hosted run.
 
 Local matcher revision `857be00` passed 30 backend tests. On the nine-query regression set, five of six genuine items ranked first and triggered an alert. None of the three absent items triggered an alert.
 
@@ -91,7 +91,7 @@ The browser suite uses installed Microsoft Edge on Windows. On Linux, install Ch
 ## Vercel preview setup
 
 1. Use a separate Neon database or branch for the preview. Run `db/postgres.sql` once with the schema owner's connection. Use a runtime role with schema usage and SELECT, INSERT and UPDATE on `foundry_records`. Use the TLS-enabled pooled connection string for that runtime role.
-2. Set `DATABASE_URL` and `GEMINI_API_KEY` in the Vercel project's Preview environment. An optional `GEMINI_MODEL` overrides the Gemini Developer API default. Keep all three server-side. Choose a Vercel function region near the Neon database.
+2. Set `DATABASE_URL` and `GEMINI_API_KEY` in Vercel for the environment serving the URL you will test. Select **Production** for the public submission domain and **Preview** for preview deployments, using the corresponding Neon branch for each. Redeploy that environment after saving. The startup error `DATABASE_URL is required.` means the deployed function received an empty or missing value. An optional `GEMINI_MODEL` overrides the Gemini Developer API default. Keep all three server-side. Choose a Vercel function region near the Neon database.
 3. From the repository root, install with `pnpm install --frozen-lockfile`. The Vercel configuration routes requests to `api/index.mjs`, which uses secure session cookies. The local JSON store is independent. Existing real cases stay in their original store.
 4. After approval, deploy the preview and perform the live acceptance check below. Keep the preview database and the same preview origin for the redeploy check so browser session cookies still apply.
 

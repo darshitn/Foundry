@@ -2,6 +2,16 @@
 
 Foundry helps campus finders and owners recover an item when several reports look alike. It compares visible details, descriptions, time and campus area, generates in-app match notifications, asks a private ownership question and records a single-use pickup. A shared clue can leave multiple bags eligible. In that case the app holds both claims for an in-person check.
 
+## Verify the challenge in 90 seconds
+
+Open **Practice case** to try the two-backpack simulation. Answer **black backpack** first. Pickup stays locked. Answer **violet notebook** for bag A, redeem its code as the finder and refresh. Replay with identical clues and give the same answer. Both claims go to review. This fixture exercises the recovery workflow with simulated photos.
+
+For the live photo comparison, use the [two-profile preview check](#live-acceptance-check-after-deployment-approval). Start with a text-only control and repeat with the same wording and an original item photo. Observe the extracted detail, the owner's automatic inbox alert, private verification, and the single-use pickup.
+
+**Hosted check, 10 December 2026.** The [Foundry site](https://foundry-pearl-two.vercel.app/) served its homepage, and its browser JavaScript matched revision `f06c485` byte for byte. Both `/api/desk` and `/healthz` returned HTTP 500 with Vercel's `FUNCTION_INVOCATION_FAILED`. The backend revision is unconfirmed. The check stopped before photo upload, so live Gemini, notification and pickup remain unverified.
+
+Local matcher revision `857be00` passed 30 backend tests. On the nine-query regression set, five of six genuine items ranked first and triggered an alert. None of the three absent items triggered an alert.
+
 ## Run locally
 
 Use Node.js 22 or newer. The local file-backed server uses Node built-ins. The Vercel entry point uses the PostgreSQL driver in the lockfile.
@@ -43,7 +53,7 @@ The suite includes an HTTP integration test with independent browser sessions. I
 
 ### Local evaluation results
 
-All 29 regression tests passed on Node 22.16.0. Across the server and three backend modules, coverage was 94.88% of lines, 88.07% of branches and 94.12% of functions. These figures cover modules loaded by the Node test suite. The PostgreSQL adapter is exercised by the separate integration harness below. Reproduce with
+All 30 regression tests passed on Node 24.22.3. Across the server and three backend modules, coverage was 94.90% of lines, 88.13% of branches and 94.12% of functions. These figures cover modules loaded by the Node test suite. The PostgreSQL adapter is exercised by the separate integration harness below. Reproduce with
 
 ```sh
 node --test --experimental-test-coverage --test-coverage-include="lib/*.mjs" --test-coverage-include="server.mjs"
@@ -51,7 +61,7 @@ node --test --experimental-test-coverage --test-coverage-include="lib/*.mjs" --t
 
 The reconstructed benchmark files nine synthetic found reports through the production service. The correct item ranked first for 7/7 corresponding lost reports. The five absent items produced zero alerts and eight reviewable leads, including both library electronics candidates for the power bank. Fresh fixtures cover sparse reports, color, a cross-location photo detail, both arrival orders and older stored matches. The benchmark measures this inventory only.
 
-On a second synthetic set used for tuning, first-place accuracy rose from 6/8 to 8/8, silent genuine matches fell from three to zero, and unrelated alerts fell from four to zero. A separate evaluation against the frozen matcher ranked 5/6 genuine items first and alerted on 5/6. One of three absent reports raised an alert. There were two unrelated alerts across the nine queries. Run `node qa/matching-holdout.mjs` to reproduce. Both sets were authored locally. Reports from independent human participants remain unmeasured.
+On a second synthetic set used for tuning, first-place accuracy rose from 6/8 to 8/8, silent genuine matches fell from three to zero, and unrelated alerts fell from four to zero. Before the accessory rule change, the nine-query evaluation ranked and alerted on 5/6 genuine items, with two unrelated alerts. After reviewing those cases, we reused them as regression fixtures. Ranking and genuine alerts stayed at 5/6. Unrelated alerts fell to zero, and all three absent-item reports stayed quiet. Run `node qa/matching-holdout.mjs` to reproduce. Both sets were authored locally. Reports from independent human participants remain unmeasured.
 
 Run `node qa/dashboard-benchmark.mjs` for the loopback polling benchmark. For 0, 20 and 100 candidates, full response bodies measured 703, 10,902 and 51,702 bytes. All 90 unchanged polls returned an empty HTTP 304 body. With 30 warm, sequential polls per size, local p95 before and after the change was 2.40 → 2.20 ms, 1.26 → 0.97 ms and 4.65 → 1.71 ms respectively. Each unchanged poll performed one version lookup and zero collection queries. Reports and matches update one version record per affected viewer in their transaction. All writers must support these updates when serving the same database. The ETag binds the viewer, workspace, response version and durable desk revision across instances. Change the response-version literal when changing its representation. Cold reads and active pickup codes take the full dashboard path. Hosted latency and billing remain unmeasured.
 

@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { application } from "../server.mjs";
 import { firestoreStore, localStore } from "../lib/store.mjs";
 import { imageReader } from "../lib/vision.mjs";
@@ -35,6 +37,14 @@ test("HTTP sessions complete a live report, match, notification and handoff", as
   const owner = await visitor(),
     finder = await visitor(),
     stranger = await visitor();
+  const initial = await owner("desk");
+  const conditional = { "If-None-Match": initial.headers.get("etag") };
+  assert.ok(conditional["If-None-Match"]);
+  const unchanged = await owner("desk", undefined, conditional);
+  assert.equal(unchanged.status, 304);
+  assert.equal(await unchanged.text(), "");
+  assert.equal((await stranger("desk", undefined, conditional)).status, 200);
+  assert.equal((await owner("desk?demo=1", undefined, conditional)).status, 200);
   const base = {
     title: "Blue bottle",
     description: "Steel with blue lid",
@@ -43,6 +53,7 @@ test("HTTP sessions complete a live report, match, notification and handoff", as
     when: new Date().toISOString(),
   };
   assert.equal((await owner("reports", { ...base, kind: "lost" })).status, 201);
+  assert.equal((await owner("desk", undefined, conditional)).status, 200);
   assert.equal(
     (
       await finder("reports", {
@@ -54,7 +65,20 @@ test("HTTP sessions complete a live report, match, notification and handoff", as
     ).status,
     201,
   );
-  const [m] = (await (await owner("desk")).json()).matches;
+  const candidate = await owner("desk");
+  const candidateTag = { "If-None-Match": candidate.headers.get("etag") };
+  const [m] = (await candidate.json()).matches;
+  for (const headers of [
+    { origin: root.replace("http:", "https:") },
+    { origin: "null" },
+    { "sec-fetch-site": "cross-site" },
+  ]) {
+    const denied = await owner("matches/" + m.id + "/verify", { answer: "hidden comet" }, headers);
+    assert.equal(denied.status, 403);
+  }
+  const oversized = await owner("matches/" + m.id + "/verify", { answer: "a".repeat(4096) });
+  assert.equal(oversized.status, 413);
+  assert.equal((await owner("desk", undefined, candidateTag)).status, 304);
   assert.equal(
     (await stranger("matches/" + m.id + "/verify", { answer: "hidden comet" }))
       .status,
@@ -78,7 +102,9 @@ test("HTTP sessions complete a live report, match, notification and handoff", as
     ).status,
     200,
   );
-  const { code } = (await (await owner("desk")).json()).matches[0];
+  const verified = await owner("desk", undefined, candidateTag);
+  assert.equal(verified.status, 200);
+  const { code } = (await verified.json()).matches[0];
   const pickup = await finder("matches/" + m.id + "/redeem", { code });
   assert.equal(pickup.status, 200);
   assert.equal(
@@ -123,7 +149,9 @@ test("Gemini transport is cached, handles quota failures and validates image for
     apiKey: "test-only",
     request: async () => new Response("", { status: 429 }),
   });
-  assert.deepEqual((await offline(photo, "black")).attributes, ["black"]);
+  assert.deepEqual(await offline(photo, "black"), {
+    status: "Gemini unavailable · local color", attributes: ["black"],
+  });
   await assert.rejects(analyze("data:image/jpeg;base64,aGVsbG8="), {
     status: 400,
   });
@@ -133,7 +161,10 @@ test("Vertex uses service identity with a project-scoped endpoint", async () => 
     project: "sample-id",
     token: async () => "fake-token",
     request: async (url, opts) => {
-      assert.match(url, /locations\/global\/publishers\/google/);
+      assert.equal(url, "https://aiplatform.googleapis.com/v1/projects/sample-id/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent");
+      assert.deepEqual(JSON.parse(opts.body).contents[0].parts[1].inlineData, {
+        mimeType: "image/jpeg", data: photo.split(",")[1],
+      });
       assert.equal(opts.headers.Authorization, "Bearer fake-token");
       return Response.json({
         candidates: [
@@ -143,6 +174,15 @@ test("Vertex uses service identity with a project-scoped endpoint", async () => 
     },
   });
   assert.equal((await analyze(photo)).status, "Gemini image analysis");
+});
+test("an explicit Vertex model overrides the application default", async () => {
+  let endpoint;
+  const analyze = imageReader({
+    project: "sample-id", model: "custom-model", token: async () => "fake-token",
+    request: async (url) => { endpoint = url; return new Response(null, { status: 503 }); },
+  });
+  await analyze(photo);
+  assert.match(endpoint, /\/models\/custom-model:generateContent$/);
 });
 test("Firestore retries an aborted transaction and persists indexed records", async () => {
   let commits = 0,
@@ -230,4 +270,74 @@ test("Firestore queries decode existing records, merge staged changes and roll b
     /cancel change/,
   );
   assert.deepEqual(operations, ["rollback"]);
+});
+
+test("reviewed photo detail changes the shortlist and pickup survives an HTTP server restart", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "foundry-photo-proof-"));
+  const file = join(dir, "cases.json");
+  let calls = 0;
+  const analyze = imageReader({
+    project: "fixture-project", token: async () => "fixture-token",
+    request: async () => {
+      calls++;
+      return Response.json({ candidates: [{ content: { parts: [
+        { text: JSON.stringify({ attributes: ["canvas", "zipper"] }) },
+      ] } }] });
+    },
+  });
+  let server, url;
+  async function start() {
+    server = application({ store: localStore(file), analyze });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    url = "http://127.0.0.1:" + server.address().port + "/api/";
+  }
+  const stop = () => new Promise((resolve) => server.close(resolve));
+  t.after(async () => {
+    if (server?.listening) await stop();
+    await rm(dir, { recursive: true, force: true });
+  });
+  await start();
+  async function visitor() {
+    const initial = await fetch(url + "desk");
+    const cookie = initial.headers.get("set-cookie").split(";")[0];
+    return async (route, data, expected = 200) => {
+      const response = await fetch(url + route, { method: data ? "POST" : "GET",
+        headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(data) });
+      assert.equal(response.status, expected);
+      return response.json();
+    };
+  }
+  const owner = await visitor(), finder = await visitor();
+  const base = { category: "Bag", when: new Date().toISOString() };
+  await owner("reports", { ...base, kind: "lost", place: "Library",
+    title: "Shoulder satchel", description: "Waxed canvas" }, 201);
+  const item = { ...base, kind: "found", place: "Transit stop", title: "Dark carrier",
+    description: "One strap", question: "contents", answer: "amber notebook" };
+  await finder("reports", item, 201);
+  assert.equal((await owner("desk")).matches.length, 0);
+  const review = await finder("photos/analyze", { photo });
+  assert.equal(review.status, "Gemini image analysis");
+  assert.ok(review.attributes.includes("canvas"));
+  await finder("reports", { ...item, photo, reviewedAttributes: ["canvas"] }, 201);
+  assert.equal(calls, 1);
+  const { matches } = await owner("desk");
+  assert.equal(matches.length, 1);
+  const [match] = matches;
+  assert.deepEqual(match.photoDetails, ["canvas"]);
+  assert.equal(match.hasIdentifyingDetail, true);
+  const path = "matches/" + match.id;
+  await owner(path + "/verify", { answer: item.answer });
+  const code = (await owner("desk")).matches[0].code;
+  await finder(path + "/redeem", { code });
+  await stop();
+  await start();
+  for (const session of [owner, finder]) {
+    const saved = (await session("desk")).matches[0];
+    assert.equal(saved.id, match.id);
+    assert.equal(saved.state, "recovered");
+    assert.equal(saved.code, undefined);
+    assert.deepEqual(saved.photoDetails, ["canvas"]);
+  }
+  await finder(path + "/redeem", { code }, 409);
 });

@@ -30,6 +30,7 @@ async function visit(width = 1280) {
   await context.addInitScript({ path: require.resolve("axe-core/axe.min.js") });
   const page = await context.newPage();
   page.on("pageerror", (error) => failures.push(error.message));
+  await page.clock.install();
   await page.goto(origin);
   await page.getByText("Your casebook is empty").waitFor();
   return page;
@@ -68,22 +69,37 @@ async function focusCheck(page, locator, label) {
 async function open(page, name) {
   await page.getByRole("link", { name, exact: true }).click();
 }
-async function fileReport(page, found) {
+async function poll(page) {
+  const response = page.waitForResponse(origin + "/api/desk");
+  await page.clock.fastForward(30000);
+  const completed = await response;
+  await completed.finished();
+  // Flush the page's response handler before examining live-region mutations.
+  await page.evaluate(() => new Promise((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => { channel.port1.close(); channel.port2.close(); resolve(); };
+    channel.port2.postMessage(null);
+  }));
+  return completed.status();
+}
+async function fileReport(page, found, title = "Black canvas campus bag", description = "Canvas backpack with front zipper", photo = found) {
   await page.getByRole("button", { name: "New report" }).click();
   if (found) await page.getByRole("radio", { name: "I found an item" }).check();
-  await page.getByLabel("Item name").fill("Black canvas campus bag");
+  await page.getByLabel("Item name").fill(title);
   await page
     .getByLabel("Item description")
-    .fill("Canvas backpack with front zipper");
+    .fill(description);
   if (found) {
-    await page.getByLabel("Expected answer").fill("violet notebook");
+    await page.getByLabel("Expected answer").fill(photo ? "violet notebook" : "hidden thimble");
+  }
+  if (photo) {
     await page
       .locator("input[type=file]")
       .setInputFiles(
         fileURLToPath(new URL("../public/backpacks.jpg", import.meta.url)),
       );
     await page.getByText(/Local color analysis\. Correct/).waitFor();
-    await page.getByLabel("Visual details for matching").fill("black, canvas");
+    await page.getByLabel("Visual details for matching").fill("black, stitched");
   }
   await audit(page, found ? "found report with photo" : "lost report");
   await page.getByRole("button", { name: "File report" }).press("Enter");
@@ -92,7 +108,7 @@ async function fileReport(page, found) {
     .waitFor();
   await page
     .getByRole("article")
-    .getByText("Black canvas campus bag")
+    .getByText(title, { exact: true })
     .waitFor();
 }
 try {
@@ -124,11 +140,42 @@ try {
   }
   await owner.keyboard.press("Escape");
   await focusCheck(owner, newReport, "Escape must restore trigger focus");
-  await fileReport(owner, false);
+  await fileReport(owner, false, "Black canvas campus bag", "Canvas backpack with stitched front zipper");
+  await owner.bringToFront();
+  await owner.evaluate(() => {
+    window.announcements = [];
+    const region = document.querySelector("#notice");
+    new MutationObserver(() => window.announcements.push(region.textContent))
+      .observe(region, { childList: true, subtree: true, characterData: true });
+  });
+  const messages = () => owner.evaluate(() => window.announcements.filter((m) => m.startsWith("New match")));
+  const firstTitle = "Black canvas campus bag";
+  await fileReport(finder, true, "Leather clutch", "Snap clasp", false);
+  await poll(owner);
+  assert.deepEqual(await messages(), []);
+  await owner.getByRole("link", { name: "Match inbox", exact: true }).waitFor();
   await fileReport(finder, true);
+  await poll(owner);
+  await owner.getByRole("status").filter({ hasText: firstTitle }).waitFor();
+  const firstAlert = "New match in your inbox: " + firstTitle + ".";
+  assert.deepEqual(await messages(), [firstAlert]);
+  assert.equal(new URL(owner.url()).hash, "#reports");
+  assert.equal(await poll(owner), 304);
+  assert.deepEqual(await messages(), [firstAlert]);
   await audit(owner, "populated reports");
-  await open(owner, "Match inbox");
-  const card = owner.getByRole("article");
+  await open(owner, "Match inbox, 1 potential match");
+  await owner.getByText("Possible lead", { exact: true }).waitFor();
+  const card = owner.getByRole("article", { name: firstTitle, exact: true });
+  await card.getByText("Matching photo detail: stitched", { exact: true }).waitFor();
+  const draft = card.getByRole("textbox");
+  await draft.fill("private draft");
+  const secondTitle = "Canvas suitcase";
+  await fileReport(finder, true, secondTitle, "Brass wheels", false);
+  await poll(owner);
+  await owner.getByRole("status").filter({ hasText: secondTitle }).waitFor();
+  await owner.getByRole("link", { name: "Match inbox, 2 potential matches", exact: true }).waitFor();
+  assert.equal(await draft.inputValue(), "private draft");
+  await focusCheck(owner, draft, "New arrival must preserve draft focus");
   await card.getByRole("textbox").fill("wrong answer");
   await card.getByRole("textbox").press("Enter");
   await owner.getByText(/That detail did not verify/).waitFor();
@@ -140,6 +187,7 @@ try {
     card.getByRole("textbox"),
     "Incorrect claim must return focus to its answer field",
   );
+  await owner.getByRole("article", { name: secondTitle }).waitFor();
   await audit(owner, "rejected claim");
   await card.getByRole("textbox").fill("violet notebook");
   await card.getByRole("textbox").press("Enter");

@@ -109,6 +109,77 @@ test("a public clue, future timestamp, and invalid category are rejected", async
     await assert.rejects(app.report("new", item), { status: 400 });
   }
 });
+
+test("a conditional dashboard follows paired updates and time-based pickup expiry", async () => {
+  let time = now;
+  const store = localStore();
+  const writer = service(store, () => time);
+  const reader = service(store, () => time);
+  const match = await pair(writer);
+  const tagFor = (version) => version;
+  const poll = (user, previous) => reader.dashboard(user, false, { previous, tagFor });
+  const owner = await poll("owner");
+  const finder = await poll("finder");
+  assert.deepEqual(await poll("finder", finder.tag), { tag: finder.tag });
+  await writer.verify("owner", match.id, found.answer);
+  const active = await poll("owner", owner.tag);
+  assert.ok(active.dashboard.matches[0].code);
+  assert.equal(active.tag, undefined);
+  assert.ok((await poll("finder", finder.tag)).dashboard);
+  time += 31 * 60 * 1000;
+  const expired = await poll("owner", "active-response");
+  assert.equal(expired.dashboard.matches[0].pickupExpired, true);
+  assert.equal(expired.dashboard.matches[0].code, undefined);
+  assert.ok(expired.tag);
+  await writer.renew("owner", match.id);
+  assert.ok((await poll("owner", expired.tag)).dashboard.matches[0].code);
+});
+
+test("paraphrased owner descriptions rank the right finder and unrelated reports stay quiet", async (t) => {
+  const app = desk();
+  const inventory = [
+    ["Bag", "Blue shoulder satchel", "One buckle on the flap"],
+    ["Bag", "Green tote", "Two handles on top"],
+    ["Bottle", "Vacuum flask", "Dented base"],
+    ["Bottle", "Travel cup", "Handle on the side"],
+    ["Electronics", "In-ear earbuds", "Charging case"],
+    ["Electronics", "Computer mouse", "Scroll wheel"],
+    ["Clothing", "Hooded sweatshirt", "Front pouch"],
+    ["Clothing", "Denim jacket", "Metal snaps"],
+  ];
+  for (const [category, title, description] of inventory)
+    await app.report("finder", { ...found, category, title, description });
+  const queries = [
+    ["Bag", "My satchel", "The strap has brass buckles", 0],
+    ["Bag", "Shopping carrier", "Pair of upright handles", 1],
+    ["Bottle", "My thermos", "There was a dent underneath", 2],
+    ["Bottle", "Coffee mug", "Used it during lectures", 3],
+    ["Electronics", "Bluetooth earphones", "They fit inside my ears", 4],
+    ["Electronics", "USB pointer", "Rubber scrolling wheel", 5],
+    ["Clothing", "Missing hoodie", "Kangaroo pocket in front", 6],
+    ["Clothing", "Jean coat", "Blue denim sleeves", 7],
+    ["Bag", "Instrument case", "Left on top of the lockers", null],
+    ["Bottle", "Water jug", "On the side of my bike", null],
+    ["Electronics", "Power adapter", "Under the computer desk", null],
+    ["Clothing", "Striped scarf", "Dropped near the front entrance", null],
+  ];
+  let first = 0, silent = 0, falseAlerts = 0;
+  for (const [category, title, description, index] of queries) {
+    await app.report(title, { ...lost, category, title, description });
+    const { matches } = await app.dashboard(title);
+    const alerts = matches.filter((m) => m.hasIdentifyingDetail);
+    if (index === null) {
+      falseAlerts += alerts.length;
+    } else {
+      const expected = inventory[index][1];
+      first += Number(matches[0]?.title === expected);
+      silent += Number(!alerts.some((m) => m.title === expected));
+      falseAlerts += alerts.filter((m) => m.title !== expected).length;
+    }
+  }
+  t.diagnostic(JSON.stringify({ first, genuine: 8, silent, falseAlerts, absent: 4 }));
+  assert.deepEqual([first, silent, falseAlerts], [8, 0, 0]);
+});
 test("three wrong clues put a claim into manual review", async () => {
   const app = desk(),
     m = await pair(app);
@@ -280,4 +351,83 @@ test("the same practice answer releases one bag in the original and neither in t
   const replay = await app.dashboard("judge", true);
   assert.ok(replay.sharedClue);
   assert.ok(replay.matches.every((m) => m.state === "review" && !m.code));
+});
+
+test("reconstructed inventory ranks seven counterparts first and leaves five absent items quiet", async () => {
+  const app = desk();
+  const inventory = [
+    ["Bag", "Canvas satchel", "Waxed flap"],
+    ["Bag", "Hiking pack", "Mesh trekking straps"],
+    ["Bag", "Drawstring sack", "Braided cords"],
+    ["Bottle", "Steel flask", "Hammered finish"],
+    ["Bottle", "Travel mug", "Sliding lid"],
+    ["Electronics", "Wireless headphones", "Padded earcups"],
+    ["Electronics", "Gaming mouse", "Braided cable"],
+    ["Keys", "Key ring", "Brass medallion"],
+    ["Book", "Calculus textbook", "Spiral binding"],
+  ];
+  for (const [category, title, description] of inventory)
+    await app.report("finder", { ...found, category, title, description });
+  const queries = [
+    [0, "Shoulder bag", "Waxed canvas"],
+    [1, "Trail backpack", "Mesh straps"],
+    [3, "Metal bottle", "Hammered steel"],
+    [5, "Audio headset", "Wireless padded earcups"],
+    [6, "USB pointer", "Gaming mouse"],
+    [7, "House keys", "Brass medallion"],
+    [8, "Math book", "Calculus spiral"],
+  ];
+  for (const [index, title, description] of queries) {
+    const [category, expected] = inventory[index];
+    await app.report(title, { ...lost, category, title, description });
+    const [first] = (await app.dashboard(title)).matches;
+    assert.equal(first?.title, expected, title);
+    assert.equal(first.hasIdentifyingDetail, true);
+  }
+  for (const [category, title, description] of [
+    ["Bag", "Leather purse", "Snap clasp"],
+    ["Bottle", "Cycling bottle", "Squeeze nozzle"],
+    ["Electronics", "Power bank", "Portable battery"],
+    ["Clothing", "Rain jacket", "Foldaway hood"],
+    ["Keys", "Car fob", "Rubber buttons"],
+  ]) {
+    await app.report(title, { ...lost, category, title, description });
+    const { matches } = await app.dashboard(title);
+    assert.ok(matches.every((m) => !m.hasIdentifyingDetail), title);
+    assert.equal(matches.length, inventory.filter(([c]) => c === category).length);
+  }
+});
+
+test("sparse and color-only leads survive, and a cross-location photo detail changes alert eligibility in either order", async () => {
+  for (const ownerFirst of [true, false]) {
+    for (const [place, attributes, expected] of [
+      ["Library", [], false], ["Transit stop", [], undefined],
+      ["Transit stop", ["teal"], false], ["Transit stop", ["heron"], true],
+    ]) {
+      const app = desk();
+      const owner = () => app.report("owner", { ...lost, title: "Missing bag", description: "teal heron" });
+      const finder = () => app.report("finder", { ...found, title: "Returned backpack",
+        description: "small item", place },
+        { status: "Fixture", attributes });
+      for (const file of ownerFirst ? [owner, finder] : [finder, owner]) await file();
+      const [match] = (await app.dashboard("owner")).matches;
+      assert.equal(match?.hasIdentifyingDetail, expected);
+    }
+  }
+});
+
+test("legacy matches retain stored strength and infer alert eligibility from displayed details", async () => {
+  const store = localStore();
+  const app = service(store, () => now);
+  const match = await pair(app);
+  for (const [details, expected] of [["black, library", false], ["black, satchel", true]]) {
+    await store.run(async (tx) => {
+      const old = await tx.get("matches", match.id);
+      delete old.hasIdentifyingDetail;
+      tx.put("matches", { ...old, sharedCount: 5, reasons: ["Shared details: " + details] });
+    });
+    const [row] = (await app.dashboard("owner")).matches;
+    assert.equal(row.hasIdentifyingDetail, expected);
+    assert.equal(row.sharedCount, 5);
+  }
 });

@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#172d25" />
+    <title>Foundry — Campus recovery desk</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to workspace</a>
+    <aside class="sidebar">
+      <a href="#desk" class="brand"
+        ><img src="/favicon.svg" width="39" height="39" alt="" /><span
+          >Foundry<small>LOST &amp; FOUND</small></span
+        ></a
+      >
+      <nav aria-label="Workspace">
+        <span class="navlabel">Workspace</span>
+        <a href="#desk" data-nav="desk"
+          ><i data-icon="desk"></i>Recovery desk</a
+        >
+        <a href="#reports" data-nav="reports"
+          ><i data-icon="folder"></i>My reports</a
+        >
+        <a href="#matches" data-nav="matches"
+          ><i data-icon="match"></i>Match inbox <span id="nav-count"></span
+        ></a>
+        <span class="navlabel second">Field guide</span>
+        <a href="#lab" data-nav="lab"><i data-icon="flask"></i>Practice case</a>
+      </nav>
+      <div class="campus">
+        <span class="campus-icon"><i data-icon="campus"></i></span>
+        <div>
+          <strong>Campus workspace</strong
+          ><small>Private browser session</small>
+        </div>
+      </div>
+    </aside>
+    <section class="shell">
+      <header class="bar">
+        <div>
+          <i data-icon="panel"></i><span>Workspace</span><b>/</b
+          ><strong id="crumb">Recovery desk</strong>
+        </div>
+        <span class="date" id="today"></span>
+      </header>
+      <main id="main" tabindex="-1">
+        <div id="notice" role="status" aria-live="polite"></div>
+        <section id="desk-view">
+          <div class="heading">
+            <div>
+              <h1>Recovery desk</h1>
+              <p>Track lost items, review matches and coordinate pickups.</p>
+            </div>
+            <button class="primary" data-report="lost">
+              <i data-icon="plus"></i>New report
+            </button>
+          </div>
+          <article class="feature">
+            <div class="feature-copy">
+              <div class="eyebrow light">
+                <span class="live-dot"></span> Practice case <b>/</b> 001
+              </div>
+              <h2>The lookalike <br />backpacks.</h2>
+              <p>
+                Two black bags. One owner. Use a private clue to find the right
+                match.
+              </p>
+              <button class="lime" data-lab>
+                Open practice case <i data-icon="arrow"></i>
+              </button>
+            </div>
+            <figure>
+              <img
+                src="/backpacks.jpg"
+                alt="Two similar black canvas backpacks with front zipper pockets"
+                width="1080"
+                height="720"
+              />
+              <figcaption>FIG. 01 &nbsp; / &nbsp; BAG STUDY</figcaption>
+            </figure>
+          </article>
+          <div class="stats" id="stats"></div>
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">Casebook</span>
+              <h2>Recent reports</h2>
+            </div>
+            <a href="#reports">View all <i data-icon="arrow"></i></a>
+          </div>
+          <div id="recent"></div>
+        </section>
+        <section id="other-view" hidden></section>
+      </main>
+      <footer>Foundry <span>/</span> Campus lost &amp; found</footer>
+    </section>
+    <dialog id="report-dialog" aria-labelledby="report-title">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">Campus casebook</span>
+          <h2 id="report-title">New report</h2>
+        </div>
+        <button class="iconbtn" data-close aria-label="Close report form">
+          ×
+        </button>
+      </div>
+      <form id="report-form">
+        <fieldset class="kind">
+          <legend>Report type</legend>
+          <label
+            ><input type="radio" name="kind" value="lost" checked /> I lost an
+            item</label
+          ><label
+            ><input type="radio" name="kind" value="found" /> I found an
+            item</label
+          >
+        </fieldset>
+        <label
+          >Item name<input
+            name="title"
+            maxlength="80"
+            minlength="3"
+            placeholder="e.g. Black canvas backpack"
+            required
+        /></label>
+        <div class="pair">
+          <label>Category<select name="category" required></select></label
+          ><label>Campus area<select name="place" required></select></label>
+        </div>
+        <label
+          >When did you last see or find it?<input
+            type="datetime-local"
+            name="when"
+            required
+        /></label>
+        <label
+          >Item description<textarea
+            name="description"
+            rows="2"
+            minlength="3"
+            maxlength="400"
+            placeholder="Include visible details. Keep your private clue separate."
+            required
+          ></textarea>
+        </label>
+        <label
+          >Item photo <span class="optional">Optional · JPEG or PNG</span
+          ><input type="file" accept="image/jpeg,image/png" name="photo"
+        /></label>
+        <small class="hint"
+          >A photo adds visual details to matching. With Gemini enabled, the
+          image is sent to Google for analysis. Foundry does not retain the
+          original.</small
+        >
+        <div id="photo-review" hidden>
+          <label
+            >Visual details for matching<input
+              name="visualDetails"
+              maxlength="170"
+              placeholder="e.g. black, canvas, front pocket" /></label
+          ><small class="hint" id="photo-status" role="status"></small>
+        </div>
+        <div id="clue-fields" hidden>
+          <label
+            >Private ownership question<select name="question"></select></label
+          ><label
+            >Expected answer<input
+              name="answer"
+              minlength="4"
+              maxlength="100"
+              autocomplete="off"
+              placeholder="A detail the owner would know" /></label
+          ><small class="hint"
+            >Use a distinctive mark or contents already known to you. Keep
+            personal IDs, passwords and contact details out of reports.</small
+          >
+        </div>
+        <p role="alert" id="form-error" class="error"></p>
+        <button class="primary wide" type="submit">
+          File report <i data-icon="arrow"></i>
+        </button>
+      </form>
+    </dialog>
+    <noscript
+      >This recovery desk requires JavaScript to file reports and review
+      matches.</noscript
+    >
+  </body>
+</html>

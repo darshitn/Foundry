@@ -102,114 +102,78 @@ function announceMatches(before, after) {
   link.hidden = false;
 }
 function empty(title, detail, type = "folder") {
-  return (
-    '<div class="empty"><span class="square">' +
-    icon(type) +
-    "</span><div><strong>" +
-    esc(title) +
-    "</strong><p>" +
-    esc(detail) +
-    "</p></div></div>"
-  );
+  return [
+    `<div class="empty"><span class="square">${icon(type)}</span>`,
+    `<div><strong>${esc(title)}</strong><p>${esc(detail)}</p></div></div>`,
+  ].join("");
 }
-function reportRow(r) {
-  const headingTag = view() === "desk" ? "h3" : "h2";
-  return (
-    '<article class="row"><span class="square">' +
-    icon(r.category === "Bag" ? "bag" : "file") +
-    '</span><div><span class="ref">' +
-    esc(r.kind.toUpperCase() + " / " + r.ref) +
-    "</span><" +
-    headingTag +
-    ">" +
-    esc(r.title) +
-    "</" +
-    headingTag +
-    "><p>" +
-    esc(r.place + " · " + date(r.when) + " · " + r.imageStatus) +
-    "</p>" +
-    (r.attributes?.length
-      ? "<p>Visual details: " + esc(r.attributes.join(", ")) + "</p>"
-      : "") +
-    '</div><span class="pill">' +
-    esc(r.state) +
-    "</span></article>"
-  );
+
+function reportRow(report, headingTag) {
+  const type = report.category === "Bag" ? "bag" : "file";
+  const reference = `${report.kind.toUpperCase()} / ${report.ref}`;
+  const details = `${report.place} · ${date(report.when)} · ${report.imageStatus}`;
+  return [
+    `<article class="row"><span class="square">${icon(type)}</span>`,
+    `<div><span class="ref">${esc(reference)}</span>`,
+    `<${headingTag}>${esc(report.title)}</${headingTag}><p>${esc(details)}</p>`,
+    report.attributes?.length ? `<p>Visual details: ${esc(report.attributes.join(", "))}</p>` : "",
+    `</div><span class="pill">${esc(report.state)}</span></article>`,
+  ].join("");
 }
-function caseCard(m) {
-  let action = "";
-  if (m.state === "candidate" && m.canClaim)
-    action =
-      '<form data-action="verify" data-id="' +
-      esc(m.id) +
-      '"><label for="a-' +
-      esc(m.id) +
-      '">' +
-      esc(m.question) +
-      '</label><div class="answer"><input id="a-' +
-      esc(m.id) +
-      '" name="answer" required maxlength="100" autocomplete="off" placeholder="Enter your private answer"><button class="primary">Verify claim</button></div></form>';
-  if (m.state === "verified" && m.code)
-    action +=
-      '<p>Your single-use pickup code · valid for 30 minutes from issue</p><strong class="code">' +
-      esc(m.code) +
-      "</strong>";
-  if (m.pickupExpired) {
-    action += m.canClaim
-      ? '<form data-action="renew" data-id="' +
-        esc(m.id) +
-        '"><p>Your pickup code expired.</p><button class="outline">Get a fresh pickup code</button></form>'
-      : "<p>The pickup code expired. Ask the owner to generate a fresh code.</p>";
+
+function claimControls(match, demo) {
+  const id = esc(match.id);
+  const controls = [];
+  if (match.state === "candidate" && match.canClaim) {
+    controls.push(
+      `<form data-action="verify" data-id="${id}"><label for="a-${id}">${esc(match.question)}</label>`,
+      `<div class="answer"><input id="a-${id}" name="answer" required maxlength="100" autocomplete="off" placeholder="Enter your private answer">`,
+      '<button class="primary">Verify claim</button></div></form>',
+    );
   }
-  if (m.pickupLocked)
-    action +=
-      "<p>Pickup locked after five incorrect codes. Bring the item and identifying evidence to the campus desk.</p>";
-  if (
-    m.state === "verified" &&
-    !m.pickupExpired &&
-    !m.pickupLocked &&
-    m.canRedeem
-  )
-    action +=
-      '<form data-action="redeem" data-id="' +
-      esc(m.id) +
-      '"><label for="p-' +
-      esc(m.id) +
-      '">' +
-      (state.demo
-        ? "Practice the finder’s handoff"
-        : "Enter the owner’s pickup code") +
-      '</label><div class="answer"><input id="p-' +
-      esc(m.id) +
-      '" name="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required autocomplete="off"><button class="primary">Confirm pickup</button></div></form>';
-  if (m.state === "review")
-    action +=
-      "<p>Bring additional identifying evidence to the campus desk for an in-person review. Online pickup is locked.</p>";
-  if (m.state === "recovered")
-    action += "<p>Pickup completed. The code has expired.</p>";
-  return (
-    '<article class="case" aria-labelledby="case-' +
-    esc(m.id) +
-    '"><div class="case-top"><span class="ref">MATCH / ' +
-    esc(m.ref) +
-    '</span><span class="pill">' +
-    esc(m.state === "candidate" && !m.hasIdentifyingDetail ? "Possible lead" : m.state) +
-    '</span></div><h2 tabindex="-1" id="case-' +
-    esc(m.id) +
-    '">' +
-    esc(m.title) +
-    "</h2><p>" +
-    esc(m.lostTitle) + "</p><p>" +
-    esc("Found at " + m.place + (m.foundWhen ? " · " + date(m.foundWhen) : "")) +
-    "</p><p>" +
-    esc(m.reasons.join(" · ")) +
-    "</p>" +
-    (m.photoDetails?.length ? "<p>Matching reviewed photo details: " + esc(m.photoDetails.join(", ")) + "</p>" : "") +
-    action +
-    "</article>"
-  );
+  if (match.state === "verified" && match.code) {
+    controls.push(
+      "<p>Your single-use pickup code · valid for 30 minutes from issue</p>",
+      `<strong class="code">${esc(match.code)}</strong>`,
+    );
+  }
+  if (match.pickupExpired) {
+    controls.push(match.canClaim
+      ? `<form data-action="renew" data-id="${id}"><p>Your pickup code expired.</p><button class="outline">Get a fresh pickup code</button></form>`
+      : "<p>The pickup code expired. Ask the owner to generate a fresh code.</p>");
+  }
+  if (match.pickupLocked)
+    controls.push("<p>Pickup locked after five incorrect codes. Bring the item and identifying evidence to the campus desk.</p>");
+  if (match.state === "verified" && match.canRedeem && !match.pickupExpired && !match.pickupLocked) {
+    const label = demo ? "Practice the finder’s handoff" : "Enter the owner’s pickup code";
+    controls.push(
+      `<form data-action="redeem" data-id="${id}"><label for="p-${id}">${label}</label>`,
+      `<div class="answer"><input id="p-${id}" name="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required autocomplete="off">`,
+      '<button class="primary">Confirm pickup</button></div></form>',
+    );
+  }
+  if (match.state === "review")
+    controls.push("<p>Bring additional identifying evidence to the campus desk for an in-person review. Online pickup is locked.</p>");
+  if (match.state === "recovered")
+    controls.push("<p>Pickup completed. The code has expired.</p>");
+  return controls.join("");
 }
-function practiceNote() {
+
+function caseCard(match, demo) {
+  const id = esc(match.id);
+  const status = match.state === "candidate" && !match.hasIdentifyingDetail ? "Possible lead" : match.state;
+  const location = "Found at " + match.place + (match.foundWhen ? " · " + date(match.foundWhen) : "");
+  return [
+    `<article class="case" aria-labelledby="case-${id}"><div class="case-top">`,
+    `<span class="ref">MATCH / ${esc(match.ref)}</span><span class="pill">${esc(status)}</span></div>`,
+    `<h2 tabindex="-1" id="case-${id}">${esc(match.title)}</h2><p>${esc(match.lostTitle)}</p>`,
+    `<p>${esc(location)}</p><p>${esc(match.reasons.join(" · "))}</p>`,
+    match.photoDetails?.length ? `<p>Matching reviewed photo details: ${esc(match.photoDetails.join(", "))}</p>` : "",
+    claimControls(match, demo),
+    "</article>",
+  ].join("");
+}
+function practiceNote(state) {
   const note = (title, body) =>
     '<details class="instructions" open><summary>' + title + '</summary><p>' + body + '</p></details>';
   if (state.matches.some((m) => m.state === "recovered"))
@@ -295,7 +259,7 @@ function render() {
       )
       .join("");
     $("#recent").innerHTML =
-      real.reports.slice(0, 3).map(reportRow).join("") ||
+      real.reports.slice(0, 3).map(report => reportRow(report, "h3")).join("") ||
       empty(
         "Your casebook is empty",
         "File a lost or found report to start tracking an item.",
@@ -307,7 +271,7 @@ function render() {
         "Lost and found reports filed from this browser.",
         newReport,
       ) +
-      (state.reports.map(reportRow).join("") ||
+      (state.reports.map(report => reportRow(report, "h2")).join("") ||
         empty("No reports yet", "File a report to open a case."));
   } else if (page === "matches") {
     $("#other-view").innerHTML =
@@ -315,7 +279,7 @@ function render() {
         titles[page],
         "Shared item details trigger match alerts. Possible leads are also listed for review.",
       ) +
-      (state.matches.map(caseCard).join("") ||
+      (state.matches.map(match => caseCard(match, state.demo)).join("") ||
         empty(
           "No matches yet",
           "New reports are checked automatically. Possible matches will appear here.",
@@ -327,8 +291,8 @@ function render() {
         "The lookalike backpacks",
         "Practice case 001 · A private simulation for this browser.",
       ) +
-      practiceNote() +
-      state.matches.map(caseCard).join("") +
+      practiceNote(state) +
+      state.matches.map(match => caseCard(match, state.demo)).join("") +
       '<div class="replay-actions"><button class="outline" data-replay="shared">Replay with identical clues</button><button class="outline" data-replay="original">Restart original case</button></div>';
   }
   icons();

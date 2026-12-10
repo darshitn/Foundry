@@ -1,8 +1,7 @@
 import http from "node:http";
 import { createHash, randomBytes } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { resolve, extname } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { localStore, firestoreStore } from "./lib/store.mjs";
 import {
   service,
@@ -12,24 +11,10 @@ import {
   questions,
 } from "./lib/recovery.mjs";
 import { imageReader } from "./lib/vision.mjs";
+import { isPublicAsset, sendPublicAsset } from "./lib/public-assets.mjs";
+import { photoReviews } from "./lib/photo-reviews.mjs";
 import { readJsonObject } from "./lib/request-body.mjs";
 
-const assets = fileURLToPath(new URL("./public/", import.meta.url));
-const files = new Set([
-  "/",
-  "/app.js",
-  "/photo.js",
-  "/styles.css",
-  "/backpacks.jpg",
-  "/favicon.svg",
-]);
-const types = {
-  ".html": "text/html",
-  ".js": "text/javascript",
-  ".css": "text/css",
-  ".jpg": "image/jpeg",
-  ".svg": "image/svg+xml",
-};
 function throttle() {
   const hits = new Map();
   return (key) => {
@@ -57,25 +42,10 @@ export function requestHandler({
   analyze = imageReader(),
   secure = false,
 } = {}) {
-  const desk = service(store),
-    limit = throttle();
+  const desk = service(store);
+  const limit = throttle();
   const staticFiles = new Map();
-  async function reviewPhoto(user, data) {
-    if (!data.photo) return analyze(data.photo, data.palette);
-    if (typeof data.photo !== "string" || data.photo.length > 2000000)
-      throw new Problem(400, "Invalid photo.");
-    // Reserve capacity transactionally before calling the external provider.
-    const now = Date.now();
-    await store.run(async (tx) => {
-      for (const [id, maximum] of [[user, 20], ["desk-total", 240]]) {
-        const previous = await tx.get("photoLimits", id);
-        const window = previous?.until > now ? previous : { id, count: 0, until: now + 3600000 };
-        if (window.count >= maximum) throw new Problem(429, "Photo limit reached. File with text or try later.");
-        tx.put("photoLimits", { ...window, count: window.count + 1 });
-      }
-    });
-    return analyze(data.photo, data.palette);
-  }
+  const photos = photoReviews(store, analyze);
   return async (req, res) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
@@ -91,34 +61,15 @@ export function requestHandler({
       res.end(JSON.stringify(data));
     }
     try {
-      const url = new URL(req.url, "http://localhost"),
-        p = url.pathname;
-      if (p === "/healthz" && req.method === "GET")
+      const url = new URL(req.url, "http://localhost");
+      const { pathname } = url;
+      if (pathname === "/healthz" && req.method === "GET")
         return json({ status: "ok" });
-      if (files.has(p) && ["GET", "HEAD"].includes(req.method)) {
-        const file = p === "/" ? "index.html" : p.slice(1);
-        if (!staticFiles.has(file)) {
-          const bytes = await readFile(resolve(assets, file));
-          const etag =
-            '"' + createHash("sha256").update(bytes).digest("base64url") + '"';
-          staticFiles.set(file, { bytes, etag });
-        }
-        const { bytes, etag } = staticFiles.get(file);
-        res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
-        res.setHeader("ETag", etag);
-        if (req.headers["if-none-match"] === etag) {
-          res.writeHead(304);
-          res.end();
-          return;
-        }
-        res.writeHead(200, {
-          "Content-Type": types[extname(file)],
-          "Content-Length": bytes.length,
-        });
-        res.end(req.method === "HEAD" ? undefined : bytes);
+      if (isPublicAsset(req.method, pathname)) {
+        await sendPublicAsset(req, res, pathname, staticFiles);
         return;
       }
-      if (!p.startsWith("/api/")) throw new Problem(404, "Page not found.");
+      if (!pathname.startsWith("/api/")) throw new Problem(404, "Page not found.");
       const session = req.headers.cookie?.match(
         /(?:^|;\s*)foundry=([a-f0-9]{64})(?:;|$)/,
       )?.[1];
@@ -134,7 +85,7 @@ export function requestHandler({
             (secure ? "; Secure" : ""),
         );
       const user = createHash("sha256").update(token).digest("hex");
-      if (req.method === "GET" && p === "/api/desk") {
+      if (req.method === "GET" && pathname === "/api/desk") {
         const demo = url.searchParams.get("demo") === "1";
         const previous = req.headers["if-none-match"];
         const result = await desk.dashboard(user, demo, {
@@ -164,44 +115,23 @@ export function requestHandler({
         throw new Problem(403, "Cross-site request refused.");
       limit("ip:" + req.socket.remoteAddress);
       limit(user);
-      const acceptsPhoto = p === "/api/photos/analyze" || p === "/api/reports";
+      const acceptsPhoto = pathname === "/api/photos/analyze" || pathname === "/api/reports";
       const data = await readJsonObject(req, acceptsPhoto ? 2100000 : 4096);
-      if (p === "/api/demo") {
+      if (pathname === "/api/demo") {
         await desk.demo(user);
         return json({ message: "Practice case opened." });
       }
-      if (p === "/api/demo/replay") {
+      if (pathname === "/api/demo/replay") {
         await desk.replay(user, data.sharedClue === true);
         return json({ message: "Practice case restarted." });
       }
-      if (p === "/api/photos/analyze") {
-        const analysis = await reviewPhoto(user, data);
-        if (!data.photo) return json(analysis);
-        const receipt = randomBytes(24).toString("hex");
-        await store.run(async (tx) => {
-          const previous = await tx.get("photoReviews", user);
-          const active = (previous?.entries ?? []).filter((entry) => entry.until > Date.now());
-          active.push({ receipt, analysis, until: Date.now() + 3600000 });
-          tx.put("photoReviews", { id: user, entries: active.slice(-20) });
-        });
-        return json({ ...analysis, receipt });
-      }
-      if (p === "/api/reports") {
-        const result = await desk.report(
-          user,
-          data,
-          async () => {
-            if (data.photoReceipt === undefined) return reviewPhoto(user, data);
-            const saved = await store.run((tx) => tx.get("photoReviews", user));
-            const entry = saved?.entries.find((item) => item.receipt === data.photoReceipt && item.until > Date.now());
-            if (!entry) throw new Problem(400, "Photo review expired. Choose the photo again.");
-            return entry.analysis;
-          },
-        );
-        return json(result, 201);
+      if (pathname === "/api/photos/analyze") return json(await photos.preview(user, data));
+      if (pathname === "/api/reports") {
+        const report = await desk.report(user, data, () => photos.forReport(user, data));
+        return json(report, 201);
       }
       const route =
-        /^\/api\/matches\/([a-f0-9]{32})\/(verify|redeem|renew)$/.exec(p);
+        /^\/api\/matches\/([a-f0-9]{32})\/(verify|redeem|renew)$/.exec(pathname);
       if (route?.[2] === "renew") return json(await desk.renew(user, route[1]));
       if (route)
         return json(

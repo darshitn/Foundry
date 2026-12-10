@@ -53,3 +53,27 @@ test("a streamed action over the byte limit receives a JSON size error", async (
   const snapshot = await fetch(root + "/api/desk?demo=1", { headers: { cookie } });
   assert.deepEqual((await snapshot.json()).reports, []);
 });
+
+test("public assets preserve HEAD and conditional GET while keeping server files private", async (t) => {
+  const { root } = await openDesk(t);
+  const url = root + "/app.js";
+  const get = await fetch(url);
+  assert.equal(get.status, 200);
+  assert.equal(get.headers.get("content-type"), "text/javascript");
+  const etag = get.headers.get("etag");
+  assert.ok(etag);
+  const length = (await get.arrayBuffer()).byteLength;
+  assert.ok(length > 0);
+
+  const head = await fetch(url, { method: "HEAD" });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get("etag"), etag);
+  assert.equal(Number(head.headers.get("content-length")), length);
+  assert.equal(await head.text(), "");
+
+  const cached = await fetch(url, { headers: { "if-none-match": etag } });
+  assert.equal(cached.status, 304);
+  assert.equal(await cached.text(), "");
+  assert.equal((await fetch(root + "/server.mjs")).status, 404);
+  assert.equal((await fetch(url, { method: "POST" })).status, 404);
+});

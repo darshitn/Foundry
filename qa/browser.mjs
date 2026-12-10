@@ -195,6 +195,8 @@ try {
   await card.getByRole("textbox").press("Enter");
   await owner.locator(".code").waitFor();
   await audit(owner, "verified owner");
+  await poll(finder);
+  await finder.getByRole("status").filter({ hasText: "Ready for pickup: " + firstTitle }).waitFor();
   await open(finder, "Match inbox");
   const pickup = finder.getByLabel("Enter the owner’s pickup code");
   await pickup.fill(await owner.locator(".code").innerText());
@@ -206,6 +208,8 @@ try {
     "Handoff must restore focus to the recovered case",
   );
   await audit(finder, "320px recovered handoff");
+  await poll(owner);
+  await owner.getByRole("status").filter({ hasText: "Pickup confirmed: " + firstTitle }).waitFor();
   await open(owner, "Practice case");
   await owner.getByText("Black canvas backpack B").waitFor();
   await audit(owner, "two candidate practice case");

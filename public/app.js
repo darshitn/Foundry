@@ -173,7 +173,8 @@ function caseCard(m) {
     '">' +
     esc(m.title) +
     "</h2><p>" +
-    esc(m.lostTitle + " · " + m.place) +
+    esc(m.lostTitle) + "</p><p>" +
+    esc("Found at " + m.place + (m.foundWhen ? " · " + date(m.foundWhen) : "")) +
     "</p><p>" +
     esc(m.reasons.join(" · ")) +
     "</p>" +
@@ -320,13 +321,22 @@ async function load({ silent = false } = {}) {
     if (current !== loadingVersion || page !== view()) return;
     const changed = next !== state || real !== liveState;
     if (silent && liveState) {
-      const previous = new Set(liveState.matches.map((m) => m.id));
+      const previous = new Map(liveState.matches.map((m) => [m.id, m.state]));
       const arrivals = real.matches.filter((m) => alertCandidate(m) && !previous.has(m.id));
+      const notices = [];
       if (arrivals.length) {
-        say(arrivals.length === 1
+        notices.push(arrivals.length === 1
           ? "New match in your inbox: " + arrivals[0].title + "."
           : arrivals.length + " new matches in your inbox.");
       }
+      for (const m of real.matches) {
+        if (previous.get(m.id) === m.state) continue;
+        if (m.canRedeem && m.state === "verified")
+          notices.push("Ready for pickup: " + m.title + ". Open your match inbox.");
+        if (m.canClaim && m.state === "recovered")
+          notices.push("Pickup confirmed: " + m.title + ".");
+      }
+      if (notices.length) say(notices.join(" "));
     }
     liveState = real;
     if (

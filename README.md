@@ -4,13 +4,13 @@ Foundry helps campus finders and owners recover an item when several reports loo
 
 ## Verify the challenge in 90 seconds
 
-Open **Practice case** to try the two-backpack simulation. Answer **black backpack** first. Pickup stays locked. Answer **violet notebook** for bag A, redeem its code as the finder and refresh. Replay with identical clues and give the same answer. Both claims go to review. This fixture exercises the recovery workflow with simulated photos.
+Open the [two-backpack practice case](https://foundry-pearl-two.vercel.app/#lab). Answer **black backpack** first. Pickup stays locked. Answer **violet notebook** for bag A, redeem its code as the finder and refresh. Replay with identical clues and give the same answer. Both claims go to review. This fixture exercises the recovery workflow with simulated photos.
 
 For the live photo comparison, use the [two-profile preview check](#live-acceptance-check-after-deployment-approval). Start with a text-only control and repeat with the same wording and an original item photo. Observe the extracted detail, the owner's automatic inbox alert, private verification, and the single-use pickup.
 
 **Hosted check, 10 December 2026.** Two independent sessions exercised the [production site](https://foundry-pearl-two.vercel.app/) over HTTP. The text-only control produced no matching carrier. With the bundled backpack image, live Gemini returned black, canvas and backpack. Black and canvas contributed to the match across campus areas. An incorrect private answer kept pickup locked. The correct answer enabled one pickup, a second redemption returned 409, and both sessions subsequently read the recovered state. An earlier request fell back to local color. Persistence across a later redeploy and browser notification timing were outside this hosted run.
 
-Local matcher revision `857be00` passed 30 backend tests. On the nine-query regression set, five of six genuine items ranked first and triggered an alert. None of the three absent items triggered an alert.
+On the nine-query synthetic regression set, all six genuine items ranked first and triggered an alert. None of the three absent items triggered an alert. For example, “rain brolly” with a plaid sleeve matches a folding umbrella with a tartan cover. An umbrella with no shared identifying detail stays a possible lead.
 
 ## Run locally
 
@@ -30,7 +30,7 @@ Open **http://127.0.0.1:8080**. The local server binds to loopback. It saves cas
 4. Enter the displayed code in the simulated finder's pickup box. Both item reports move to recovered. Refresh to see the saved result.
 5. Select **Replay with identical clues**. Try the same private answer. Both bags now match that evidence, both claims go to review, and neither yields a pickup code. **Restart original case** restores the two distinct clues.
 
-For the live flow, file one lost report and one found report in separate browser profiles. Choose the same campus area, category and a compatible time. Keep the finder's answer separate from the public description. The item name and matching reasons may be shown to candidates. Each open desk checks for updates every 30 seconds. Only the lost-report owner can answer and see the code, and only the found-report author can redeem it. Notifications are delivered inside Foundry.
+For the live flow, file one lost report and one found report in separate browser profiles. Choose the same campus area, category and a compatible time. Keep the finder's answer separate from the public description. The item name and matching reasons may be shown to candidates. Each open desk checks for updates every 30 seconds. Only the lost-report owner can answer and see the code, and only the found-report author can redeem it. The finder receives an in-app notice when a verified claim is ready for pickup. The owner receives confirmation when the finder redeems the code. Both notices use the same active-tab polling cycle.
 
 ## How matching and recovery work
 
@@ -53,7 +53,7 @@ The suite includes an HTTP integration test with independent browser sessions. I
 
 ### Local evaluation results
 
-All 32 regression tests passed on Node 24.22.3. Across the server and three backend modules, coverage was 94.90% of lines, 88.03% of branches and 94.39% of functions. These figures cover modules loaded by the Node test suite. The PostgreSQL adapter is exercised by the separate integration harness below. Reproduce with
+All 33 regression tests passed on Node 24.22.3. Across the server and three backend modules, coverage was 94.93% of lines, 88.03% of branches and 94.39% of functions. These figures cover modules loaded by the Node test suite. The PostgreSQL adapter is exercised by the separate integration harness below. Reproduce with
 
 ```sh
 node --test --experimental-test-coverage --test-coverage-include="lib/*.mjs" --test-coverage-include="server.mjs"
@@ -61,7 +61,7 @@ node --test --experimental-test-coverage --test-coverage-include="lib/*.mjs" --t
 
 The reconstructed benchmark files nine synthetic found reports through the production service. The correct item ranked first for 7/7 corresponding lost reports. The five absent items produced zero alerts and eight reviewable leads, including both library electronics candidates for the power bank. Fresh fixtures cover sparse reports, color, a cross-location photo detail, both arrival orders and older stored matches. The benchmark measures this inventory only.
 
-On a second synthetic set used for tuning, first-place accuracy rose from 6/8 to 8/8, silent genuine matches fell from three to zero, and unrelated alerts fell from four to zero. Before the accessory rule change, the nine-query evaluation ranked and alerted on 5/6 genuine items, with two unrelated alerts. After reviewing those cases, we reused them as regression fixtures. Ranking and genuine alerts stayed at 5/6. Unrelated alerts fell to zero, and all three absent-item reports stayed quiet. Run `node qa/matching-holdout.mjs` to reproduce. Both sets were authored locally. Reports from independent human participants remain unmeasured.
+On a second synthetic set used for tuning, first-place accuracy rose from 6/8 to 8/8, silent genuine matches fell from three to zero, and unrelated alerts fell from four to zero. Before the accessory rule change, the nine-query evaluation ranked and alerted on 5/6 genuine items, with two unrelated alerts. After reviewing those cases, we reused them as regression fixtures. The accessory rule eliminated both unrelated alerts. Normalizing common item and pattern terms subsequently raised rank-one results and genuine alerts to 6/6. All three absent-item reports stayed quiet. Run `node qa/matching-holdout.mjs` to reproduce. Both sets were authored locally. Reports from independent human participants remain unmeasured.
 
 Run `node qa/dashboard-benchmark.mjs` for the loopback polling benchmark. For 0, 20 and 100 candidates, full response bodies measured 703, 10,902 and 51,702 bytes. All 90 unchanged polls returned an empty HTTP 304 body. With 30 warm, sequential polls per size, local p95 before and after the change was 2.40 → 2.20 ms, 1.26 → 0.97 ms and 4.65 → 1.71 ms respectively. Each unchanged poll performed one version lookup and zero collection queries. Reports and matches update one version record per affected viewer in their transaction. All writers must support these updates when serving the same database. The ETag binds the viewer, workspace, response version and durable desk revision across instances. Change the response-version literal when changing its representation. Cold reads and active pickup codes take the full dashboard path. Hosted latency and billing remain unmeasured.
 

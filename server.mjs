@@ -159,7 +159,7 @@ export function requestHandler({
         const previous = req.headers["if-none-match"];
         const result = await desk.dashboard(user, demo, {
           previous,
-          tagFor: (revision) => '"' + createHash("sha256").update("foundry-desk-v2")
+          tagFor: (revision) => '"' + createHash("sha256").update("foundry-desk-v3")
             .update(JSON.stringify([user, demo, revision])).digest("base64url") + '"',
         });
         if (!result.dashboard) {

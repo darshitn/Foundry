@@ -434,6 +434,20 @@ test("shared accessory words keep a lead visible and a distinctive pattern can t
   }
 });
 
+test("a shared pattern distinguishes two umbrellas while the type alone stays a quiet lead", async () => {
+  const app = desk();
+  for (const [title, description] of [["Folding umbrella", "Tartan canopy"], ["Pocket umbrella", "Solid grey"]]) {
+    await app.report("finder", { ...found, category: "Other", title, description });
+  }
+  await app.report("owner", { ...lost, category: "Other", title: "Rain brolly", description: "Plaid fabric" });
+  const { matches } = await app.dashboard("owner");
+  assert.equal(matches.length, 2);
+  assert.equal(matches[0].title, "Folding umbrella");
+  assert.equal(matches[0].hasIdentifyingDetail, true);
+  assert.equal(matches[0].foundWhen, found.when);
+  assert.equal(matches[1].hasIdentifyingDetail, false);
+});
+
 test("legacy matches retain stored strength and infer alert eligibility from displayed details", async () => {
   const store = localStore();
   const app = service(store, () => now);

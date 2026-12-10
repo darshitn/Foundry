@@ -17,6 +17,7 @@ const assets = fileURLToPath(new URL("./public/", import.meta.url));
 const files = new Set([
   "/",
   "/app.js",
+  "/photo.js",
   "/styles.css",
   "/backpacks.jpg",
   "/favicon.svg",
@@ -69,6 +70,7 @@ export function application({
 } = {}) {
   const desk = service(store),
     limit = throttle();
+  const staticFiles = new Map();
   return http.createServer(async (req, res) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
@@ -90,7 +92,20 @@ export function application({
         return json({ status: "ok" });
       if (files.has(p) && ["GET", "HEAD"].includes(req.method)) {
         const file = p === "/" ? "index.html" : p.slice(1);
-        const bytes = await readFile(resolve(assets, file));
+        if (!staticFiles.has(file)) {
+          const bytes = await readFile(resolve(assets, file));
+          const etag =
+            '"' + createHash("sha256").update(bytes).digest("base64url") + '"';
+          staticFiles.set(file, { bytes, etag });
+        }
+        const { bytes, etag } = staticFiles.get(file);
+        res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+        res.setHeader("ETag", etag);
+        if (req.headers["if-none-match"] === etag) {
+          res.writeHead(304);
+          res.end();
+          return;
+        }
         res.writeHead(200, {
           "Content-Type": types[extname(file)],
           "Content-Length": bytes.length,
@@ -148,7 +163,9 @@ export function application({
         );
         return json(result, 201);
       }
-      const route = /^\/api\/matches\/([a-f0-9]{32})\/(verify|redeem)$/.exec(p);
+      const route =
+        /^\/api\/matches\/([a-f0-9]{32})\/(verify|redeem|renew)$/.exec(p);
+      if (route?.[2] === "renew") return json(await desk.renew(user, route[1]));
       if (route)
         return json(
           route[2] === "verify"

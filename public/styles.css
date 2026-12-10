@@ -459,7 +459,8 @@ h1 {
   min-width: 0;
 }
 .row h3,
-.case h3 {
+.row h2,
+.case h2 {
   font-size: 17px;
   overflow-wrap: anywhere;
 }

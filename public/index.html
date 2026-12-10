@@ -39,7 +39,7 @@
         </div>
       </div>
     </aside>
-    <section class="shell">
+    <div class="shell">
       <header class="bar">
         <div>
           <i data-icon="panel"></i><span>Workspace</span><b>/</b
@@ -89,14 +89,16 @@
               <span class="eyebrow">Casebook</span>
               <h2>Recent reports</h2>
             </div>
-            <a href="#reports">View all <i data-icon="arrow"></i></a>
+            <a href="#reports" aria-label="View all reports"
+              >View all <i data-icon="arrow"></i
+            ></a>
           </div>
           <div id="recent"></div>
         </section>
         <section id="other-view" hidden></section>
       </main>
       <footer>Foundry <span>/</span> Campus lost &amp; found</footer>
-    </section>
+    </div>
     <dialog id="report-dialog" aria-labelledby="report-title">
       <div class="modal-head">
         <div>
@@ -148,9 +150,13 @@
         </label>
         <label
           >Item photo <span class="optional">Optional · JPEG or PNG</span
-          ><input type="file" accept="image/jpeg,image/png" name="photo"
+          ><input
+            type="file"
+            accept="image/jpeg,image/png"
+            name="photo"
+            aria-describedby="photo-help"
         /></label>
-        <small class="hint"
+        <small class="hint" id="photo-help"
           >A photo adds visual details to matching. With Gemini enabled, the
           image is sent to Google for analysis. Foundry does not retain the
           original.</small
@@ -159,7 +165,8 @@
           <label
             >Visual details for matching<input
               name="visualDetails"
-              maxlength="170"
+              maxlength="220"
+              aria-describedby="photo-status"
               placeholder="e.g. black, canvas, front pocket" /></label
           ><small class="hint" id="photo-status" role="status"></small>
         </div>
@@ -172,8 +179,9 @@
               minlength="4"
               maxlength="100"
               autocomplete="off"
+              aria-describedby="clue-help"
               placeholder="A detail the owner would know" /></label
-          ><small class="hint"
+          ><small class="hint" id="clue-help"
             >Use a distinctive mark or contents already known to you. Keep
             personal IDs, passwords and contact details out of reports.</small
           >

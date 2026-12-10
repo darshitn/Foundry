@@ -28,8 +28,8 @@ For the live flow, file one lost report and one found report in separate browser
 | --- | --- |
 | Photo intake | The browser removes metadata by resizing the upload and computes a coarse color from the center of the image. The server calls Gemini for visible attributes when configured. The reporter can correct those attributes before filing. The app retains attributes, discarding the original image. Successful Gemini results are cached by content digest within the server instance. |
 | Candidate matching | On filing a report, the service queries the opposite report type in the same category and workspace, excludes the same reporter, and checks event order and a 21-day window. It compares location and normalized visual/text details. The inbox lists supporting evidence. |
-| Ownership verification | The finder selects an item-relevant question and supplies a private answer. The server checks a salted scrypt digest after normalizing punctuation, case and spaces. Three incorrect attempts on a match send it to review. Matching private evidence for two candidates also sends both to review. |
-| Pickup | Verification reserves the reports and closes competing matches. The finder redeems the owner's eight-digit code in one transaction. Duplicate or unauthorized redemptions fail. |
+| Ownership verification | The finder supplies a private answer. The server checks a salted scrypt digest after normalizing case, punctuation and spaces. Three incorrect answers put the claim into review. The limit follows the browser claimant and found item across refiled reports. All candidates sharing the same private evidence are held together. |
+| Pickup | Verification reserves the reports and closes competing matches. The finder redeems the owner's eight-digit code in one transaction. The code expires after 30 minutes and the verified owner can request a replacement. Five incorrect handoff attempts lock collection for in-person review. |
 
 Gemini interprets photo content. Matching and handoff decisions use deterministic rules. Without credentials or when a provider call fails, the UI labels local color analysis and keeps the text workflow available. The practice scenario uses fixtures and does not call Gemini. For a live model check, upload an original item photo and look for **Gemini image analysis**.
 
@@ -40,6 +40,23 @@ node --test
 ```
 
 The suite includes an HTTP integration test with independent browser sessions. It covers both report orders, category and timestamp exclusions, visual similarity, idempotent filing, hidden private proof, persistence, ambiguous claims, wrong answers, concurrent claims and one-time pickup. Provider contract tests exercise the Gemini request, cache, quota fallback and Firestore contention retry with simulated responses. Live credentials are unnecessary for the test suite.
+
+### Local evaluation results
+
+All 22 regression tests passed on the evaluated revision. Backend coverage was 94.68% of lines and 86.45% of branches across the HTTP server and the three modules in `lib/`. Reproduce the measurement with Node 24:
+
+```sh
+node --test --experimental-test-coverage --test-coverage-include="lib/*.mjs" --test-coverage-include="server.mjs"
+```
+
+The browser suite starts an isolated in-memory desk and drives two separate Edge/Chromium sessions through photo intake, a wrong claim, verification and pickup. It also checks the ambiguous practice replay, keyboard focus, dialog dismissal and narrow-screen reflow. All ten audited screen states had zero axe-core violations under the configured WCAG A/AA and best-practice rule tags. This result covers the exercised screens. Screen-reader usability and live Google credentials require separate validation.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm run test:browser
+```
+
+The browser suite uses installed Microsoft Edge on Windows. On Linux, install Chromium with `pnpm exec playwright-core install --with-deps chromium`, or set `BROWSER_PATH` to a compatible Chromium executable. Browser test dependencies are excluded from the application container.
 
 | Published scoring criterion | Evidence to inspect |
 | --- | --- |

@@ -118,6 +118,99 @@ test("three wrong clues put a claim into manual review", async () => {
     status: 409,
   });
 });
+test("an item retains its claimant retry limit across reports without blocking other owners", async () => {
+  const app = desk(),
+    first = await pair(app);
+  for (let n = 0; n < 3; n++) await app.verify("owner", first.id, "unknown");
+  await app.report("owner", { ...lost, title: "Another lost report" });
+  const second = (await app.dashboard("owner")).matches.find(
+    (m) => m.id !== first.id,
+  );
+  await app.verify("owner", second.id, found.answer);
+  assert.ok(
+    (await app.dashboard("owner")).matches.every(
+      (m) => m.state === "review" && !m.code,
+    ),
+  );
+  await app.report("another-owner", lost);
+  const alternative = (await app.dashboard("another-owner")).matches[0];
+  await app.verify("another-owner", alternative.id, found.answer);
+  assert.equal(
+    (await app.dashboard("another-owner")).matches[0].state,
+    "verified",
+  );
+});
+test("all three plausible items with identical clues are held together", async () => {
+  const app = desk(),
+    m = await pair(app);
+  await app.report("second-finder", found);
+  await app.report("third-finder", found);
+  await app.verify("owner", m.id, found.answer);
+  const list = (await app.dashboard("owner")).matches;
+  assert.equal(list.length, 3);
+  assert.ok(list.every((x) => x.state === "review" && !x.code));
+});
+test("ranks stronger detail overlap above an alphabetical lookalike at equal time and place", async () => {
+  const app = desk();
+  await app.report("first", {
+    ...found,
+    title: "A black item",
+    description: "Fabric handle",
+  });
+  await app.report("second", { ...found, title: "Zippered black satchel" });
+  await app.report("owner", lost);
+  const [best, decoy] = (await app.dashboard("owner")).matches;
+  assert.equal(best.title, "Zippered black satchel");
+  assert.ok(best.sharedCount > decoy.sharedCount);
+});
+test("failed local transactions preserve the committed record after staged mutations", async () => {
+  const store = localStore();
+  await store.run(async (tx) =>
+    tx.put("reports", { id: "one", owner: "student", labels: ["bag"] }),
+  );
+  await assert.rejects(
+    store.run(async (tx) => {
+      const [r] = await tx.find("reports", "owner", "student");
+      r.labels.push("temporary");
+      tx.put("reports", r);
+      throw new Error("cancelled");
+    }),
+    /cancelled/,
+  );
+  assert.deepEqual((await store.run((tx) => tx.get("reports", "one"))).labels, [
+    "bag",
+  ]);
+});
+test("pickup codes expire; only the owner can renew, and renewal is idempotent", async () => {
+  let at = now;
+  const app = service(localStore(), () => at),
+    m = await pair(app);
+  await app.verify("owner", m.id, found.answer);
+  const status = async () => (await app.dashboard("owner")).matches[0];
+  const old = (await status()).code;
+  at += 30 * 60 * 1000;
+  assert.ok((await status()).pickupExpired);
+  assert.equal((await status()).code, undefined);
+  await assert.rejects(app.redeem("finder", m.id, old), { status: 409 });
+  await assert.rejects(app.renew("finder", m.id), { status: 404 });
+  await app.renew("owner", m.id);
+  const current = (await status()).code;
+  assert.notEqual(current, old);
+  await app.renew("owner", m.id);
+  assert.equal((await status()).code, current);
+  await app.redeem("finder", m.id, current);
+  await assert.rejects(app.renew("owner", m.id), { status: 409 });
+});
+test("a locked pickup stays locked across code renewal", async () => {
+  const app = desk(),
+    m = await pair(app);
+  await app.verify("owner", m.id, found.answer);
+  for (let n = 0; n < 5; n++) await app.redeem("finder", m.id, "00000000");
+  const [result] = (await app.dashboard("owner")).matches;
+  assert.ok(result.pickupLocked);
+  assert.equal(result.code, undefined);
+  await assert.rejects(app.renew("owner", m.id), { status: 429 });
+});
 test("indistinguishable proof holds both candidates for review", async () => {
   const app = desk(),
     m = await pair(app);

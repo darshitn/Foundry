@@ -1,3 +1,4 @@
+import { photoInput } from "./photo.js";
 const $ = (sel) => document.querySelector(sel);
 const esc = (value) =>
   String(value ?? "").replace(
@@ -59,7 +60,11 @@ async function api(url, data) {
         },
   );
   const result = await res.json();
-  if (!res.ok) throw new Error(result.error ?? "Request failed. Try again.");
+  if (!res.ok)
+    throw Object.assign(
+      new Error(result.error ?? "Request failed. Try again."),
+      { status: res.status },
+    );
   return result;
 }
 function say(message) {
@@ -77,14 +82,19 @@ function empty(title, detail, type = "folder") {
   );
 }
 function reportRow(r) {
+  const headingTag = view() === "desk" ? "h3" : "h2";
   return (
     '<article class="row"><span class="square">' +
     icon(r.category === "Bag" ? "bag" : "file") +
     '</span><div><span class="ref">' +
     esc(r.kind.toUpperCase() + " / " + r.ref) +
-    "</span><h3>" +
+    "</span><" +
+    headingTag +
+    ">" +
     esc(r.title) +
-    "</h3><p>" +
+    "</" +
+    headingTag +
+    "><p>" +
     esc(r.place + " · " + date(r.when) + " · " + r.imageStatus) +
     "</p>" +
     (r.attributes?.length
@@ -110,10 +120,25 @@ function caseCard(m) {
       '" name="answer" required maxlength="100" autocomplete="off" placeholder="Enter your private answer"><button class="primary">Verify claim</button></div></form>';
   if (m.state === "verified" && m.code)
     action +=
-      '<p>Your single-use pickup code</p><strong class="code">' +
+      '<p>Your single-use pickup code · valid for 30 minutes from issue</p><strong class="code">' +
       esc(m.code) +
       "</strong>";
-  if (m.state === "verified" && m.canRedeem)
+  if (m.pickupExpired) {
+    action += m.canClaim
+      ? '<form data-action="renew" data-id="' +
+        esc(m.id) +
+        '"><p>Your pickup code expired.</p><button class="outline">Get a fresh pickup code</button></form>'
+      : "<p>The pickup code expired. Ask the owner to generate a fresh code.</p>";
+  }
+  if (m.pickupLocked)
+    action +=
+      "<p>Pickup locked after five incorrect codes. Bring the item and identifying evidence to the campus desk.</p>";
+  if (
+    m.state === "verified" &&
+    !m.pickupExpired &&
+    !m.pickupLocked &&
+    m.canRedeem
+  )
     action +=
       '<form data-action="redeem" data-id="' +
       esc(m.id) +
@@ -132,13 +157,17 @@ function caseCard(m) {
   if (m.state === "recovered")
     action += "<p>Pickup completed. The code has expired.</p>";
   return (
-    '<article class="case"><div class="case-top"><span class="ref">MATCH / ' +
+    '<article class="case" aria-labelledby="case-' +
+    esc(m.id) +
+    '"><div class="case-top"><span class="ref">MATCH / ' +
     esc(m.ref) +
     '</span><span class="pill">' +
     esc(m.state) +
-    "</span></div><h3>" +
+    '</span></div><h2 tabindex="-1" id="case-' +
+    esc(m.id) +
+    '">' +
     esc(m.title) +
-    "</h3><p>" +
+    "</h2><p>" +
     esc(m.lostTitle + " · " + m.place) +
     "</p><p>" +
     esc(m.reasons.join(" · ")) +
@@ -264,7 +293,14 @@ async function load({ silent = false } = {}) {
     const changed =
       JSON.stringify(next) !== JSON.stringify(state) ||
       JSON.stringify(real) !== JSON.stringify(liveState);
-    if (silent && document.activeElement?.matches(".case input")) return;
+    if (
+      silent &&
+      (document.activeElement?.closest(".case form") ||
+        [...document.querySelectorAll(".case input")].some(
+          (input) => input.value.length > 0,
+        ))
+    )
+      return;
     if (silent && liveState && real.matches.length > liveState.matches.length)
       say("New match notification. Open your match inbox for details.");
     liveState = real;
@@ -306,69 +342,6 @@ function openReport(kind) {
   switchKind();
   $("#form-error").textContent = "";
   dialog.showModal();
-}
-const swatches = {
-  black: [35, 35, 35],
-  white: [238, 238, 238],
-  gray: [142, 142, 142],
-  red: [185, 44, 39],
-  orange: [222, 126, 52],
-  yellow: [210, 190, 60],
-  green: [65, 130, 68],
-  blue: [57, 92, 157],
-  purple: [130, 74, 152],
-  brown: [112, 75, 48],
-  pink: [210, 136, 159],
-};
-async function photoInput(file) {
-  if (!file?.size) return {};
-  if (
-    !["image/jpeg", "image/png"].includes(file.type) ||
-    file.size > 8 * 1024 * 1024
-  )
-    throw new Error("Use a JPEG or PNG smaller than 8 MB.");
-  const bitmap = await createImageBitmap(file);
-  try {
-    const ratio = Math.min(1, 900 / Math.max(bitmap.width, bitmap.height)),
-      canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * ratio));
-    canvas.height = Math.max(1, Math.round(bitmap.height * ratio));
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const counts = {};
-    const w = canvas.width,
-      h = canvas.height;
-    const pixels = ctx.getImageData(0, 0, w, h).data;
-    for (
-      let y = Math.floor(h * 0.25);
-      y < h * 0.75;
-      y += Math.max(1, Math.floor(h / 20))
-    )
-      for (
-        let x = Math.floor(w * 0.25);
-        x < w * 0.75;
-        x += Math.max(1, Math.floor(w / 20))
-      ) {
-        const p = (y * w + x) * 4;
-        const nearest = Object.keys(swatches).reduce((best, k) => {
-          const diff = (c) =>
-            swatches[c].reduce(
-              (sum, v, i) => sum + (v - pixels[p + i]) ** 2,
-              0,
-            );
-          return diff(k) < diff(best) ? k : best;
-        }, "gray");
-        counts[nearest] = (counts[nearest] ?? 0) + 1;
-      }
-    return {
-      photo: canvas.toDataURL("image/jpeg", 0.75),
-      palette: Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0],
-    };
-  } finally {
-    bitmap.close();
-  }
 }
 document.addEventListener("click", async (e) => {
   if (e.target.closest(".skip")) {
@@ -479,10 +452,17 @@ $("#other-view").addEventListener("submit", async (e) => {
     );
     say(result.message);
     await load();
-    $("#notice").scrollIntoView({ block: "nearest" });
+    const caseId = target.dataset.id;
+    // The update replaces the case card. Restore focus to the next meaningful control.
+    const currentCase = document.getElementById("case-" + caseId);
+    if (currentCase)
+      (
+        currentCase.closest("article").querySelector("input") ?? currentCase
+      ).focus();
   } catch (err) {
     say(err.message);
     button.disabled = false;
+    if (err.status === 409 || err.status === 429) await load();
   }
 });
 window.addEventListener("hashchange", () => {

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#172d25" />
+    <meta name="theme-color" content="#172641" />
     <title>Foundry — Campus recovery desk</title>
     <link rel="icon" href="/favicon.svg" />
     <link rel="stylesheet" href="/styles.css" />
@@ -53,16 +53,17 @@
           <div class="heading">
             <div>
               <h1>Recovery desk</h1>
-              <p>Track lost items, review matches and coordinate pickups.</p>
+              <p>File a lost or found item, check its matches, and arrange pickup.</p>
             </div>
             <button class="primary" data-report="lost">
               <i data-icon="plus"></i>New report
             </button>
           </div>
+          <dl class="stats" id="stats" aria-label="Recovery summary"></dl>
           <article class="feature">
             <div class="feature-copy">
               <div class="eyebrow light">
-                <span class="live-dot"></span> Practice case <b>/</b> 001
+                Practice case
               </div>
               <h2>The lookalike <br />backpacks.</h2>
               <p>
@@ -80,13 +81,10 @@
                 width="1080"
                 height="720"
               />
-              <figcaption>FIG. 01 &nbsp; / &nbsp; BAG STUDY</figcaption>
             </figure>
           </article>
-          <div class="stats" id="stats"></div>
           <div class="section-head">
             <div>
-              <span class="eyebrow">Casebook</span>
               <h2>Recent reports</h2>
             </div>
             <a href="#reports" aria-label="View all reports"
@@ -102,7 +100,6 @@
     <dialog id="report-dialog" aria-labelledby="report-title">
       <div class="modal-head">
         <div>
-          <span class="eyebrow">Campus casebook</span>
           <h2 id="report-title">New report</h2>
         </div>
         <button class="iconbtn" data-close aria-label="Close report form">

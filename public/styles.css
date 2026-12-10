@@ -1,13 +1,13 @@
 :root {
-  --ink: #1e2c25;
-  --muted: #536159;
-  --pine: #172e25;
-  --side: #152b23;
-  --lime: #ddf593;
-  --paper: #f7f8f3;
-  --line: #d8dfd3;
+  --ink: #192842;
+  --muted: #485970;
+  --pine: #263f85;
+  --side: #172641;
+  --lime: #cff397;
+  --paper: #f4f6fb;
+  --line: #d1dae7;
   --white: #fff;
-  --soft: #eaf0e3;
+  --soft: #e9eef9;
   --mono: ui-monospace, Consolas, monospace;
   font-family: Inter, "Segoe UI", Arial, sans-serif;
   color: var(--ink);
@@ -46,7 +46,7 @@ input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
 summary:focus-visible {
-  outline: 3px solid #547c15;
+  outline: 3px solid #124ccc;
   outline-offset: 3px;
 }
 .sidebar a:focus-visible,
@@ -85,9 +85,10 @@ i svg {
 }
 .sidebar {
   background: var(--side);
-  color: #e6eee5;
+  color: #edf2fc;
   position: fixed;
   inset: 0 auto 0 0;
+  overflow-y: auto;
   width: 218px;
   padding: 33px 15px 18px;
   display: flex;
@@ -108,20 +109,19 @@ i svg {
   display: block;
   font: 9px var(--mono);
   letter-spacing: 1.9px;
-  color: #c0d3bf;
+  color: #c6d3ea;
   margin-top: 6px;
 }
 .navlabel,
 .eyebrow,
-.date,
-figcaption {
+.date {
   font: 600 10px/1.4 var(--mono);
   text-transform: uppercase;
   letter-spacing: 1.4px;
 }
 .navlabel {
   display: block;
-  color: #abc1af;
+  color: #b4c4de;
   margin: 0 12px 13px;
 }
 .navlabel.second {
@@ -139,11 +139,12 @@ figcaption {
   margin-bottom: 3px;
 }
 .sidebar nav a:hover {
-  background: #203c31;
+  background: #22395b;
 }
 .sidebar nav a[aria-current="page"] {
-  background: #344c3d;
-  color: #efffcd;
+  box-shadow: inset 3px 0 var(--lime);
+  background: #314a70;
+  color: #ffffff;
 }
 .sidebar nav a[aria-current="page"] i {
   color: var(--lime);
@@ -157,7 +158,7 @@ figcaption {
   color: var(--ink);
 }
 .campus {
-  border-top: 1px solid #405449;
+  border-top: 1px solid #405675;
   padding: 20px 3px 0;
   margin-top: auto;
   display: flex;
@@ -165,7 +166,7 @@ figcaption {
   align-items: center;
 }
 .campus-icon {
-  background: #2e4438;
+  background: #2a4061;
   padding: 9px;
   border-radius: 7px;
   display: flex;
@@ -177,7 +178,7 @@ figcaption {
 }
 .campus small {
   font-size: 11px;
-  color: #b5c3b6;
+  color: #c4d0e1;
   margin-top: 4px;
 }
 .shell {
@@ -190,7 +191,7 @@ figcaption {
   justify-content: space-between;
   align-items: center;
   padding: 0 clamp(22px, 4vw, 68px);
-  background: #fcfdf9;
+  background: #ffffff;
 }
 .bar div {
   display: flex;
@@ -254,7 +255,7 @@ h1 {
   align-items: center;
   justify-content: center;
   gap: 9px;
-  min-height: 42px;
+  min-height: 44px;
   border-radius: 7px;
   padding: 9px 16px;
   font-size: 13px;
@@ -267,7 +268,7 @@ h1 {
   border: 1px solid var(--pine);
 }
 .primary:hover {
-  background: #31513c;
+  background: #183372;
 }
 .lime {
   background: var(--lime);
@@ -292,9 +293,9 @@ h1 {
   overflow: hidden;
   display: grid;
   grid-template-columns: 47% 53%;
-  background: var(--pine);
+  background: linear-gradient(120deg, #172641, #293e69);
   color: white;
-  min-height: 286px;
+  min-height: 260px;
 }
 .feature-copy {
   padding: clamp(24px, 2.8vw, 42px);
@@ -306,15 +307,6 @@ h1 {
   align-items: center;
   gap: 8px;
 }
-.light b {
-  color: #9dae9c;
-}
-.live-dot {
-  width: 7px;
-  height: 7px;
-  border: 1px solid var(--lime);
-  border-radius: 50%;
-}
 .feature h2 {
   font:
     normal clamp(37px, 4vw, 62px) / 0.98 Georgia,
@@ -325,7 +317,7 @@ h1 {
 }
 .feature p {
   max-width: 350px;
-  color: #d3dfd2;
+  color: #edf2fc;
   font-size: 14px;
   line-height: 1.5;
   margin-bottom: 20px;
@@ -344,21 +336,11 @@ h1 {
   object-fit: cover;
   object-position: 50% 55%;
 }
-.feature figcaption {
-  position: absolute;
-  bottom: 13px;
-  right: 14px;
-  color: #243328;
-  background: #f2f5e7ed;
-  padding: 4px 8px;
-  font-size: 9px;
-  border-radius: 3px;
-}
 .stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 13px;
-  margin: 18px 0 31px;
+  margin: 0 0 22px;
 }
 .stat,
 .row,
@@ -372,28 +354,27 @@ h1 {
 .stat {
   padding: 17px 19px;
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: 6px;
 }
-.stat i {
-  grid-column: 2;
-  grid-row: 1/3;
-  background: var(--soft);
-  border-radius: 10px;
-  padding: 10px;
-  color: #435f46;
+.stat dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 14px;
 }
-.stat strong {
+.stat dt i { color: var(--pine); }
+.stat dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
   font-size: 29px;
   font-weight: 620;
   line-height: 1;
   letter-spacing: -1px;
 }
-.stat span {
-  color: var(--muted);
-  font-size: 12px;
-}
+
 .section-head {
   margin: 20px 0 14px;
 }
@@ -557,19 +538,19 @@ dialog {
   background: var(--paper);
 }
 dialog::backdrop {
-  background: #10251ec2;
+  background: #101d36bf;
 }
 .modal-head {
   margin-bottom: 14px;
 }
 .iconbtn {
-  width: 42px;
+  width: 44px;
   font-size: 23px;
   padding: 0;
 }
 .kind {
   display: flex;
-  gap: 18px;
+  gap: 8px;
   margin: 0 0 12px;
   border: 1px solid var(--line);
   border-radius: 7px;
@@ -583,7 +564,16 @@ dialog::backdrop {
   display: flex;
   align-items: center;
   margin: 0;
-  gap: 6px;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.kind label:has(:checked) {
+  background: var(--soft);
+  border-color: var(--pine);
 }
 .kind input {
   width: auto;
@@ -604,13 +594,17 @@ input,
 select,
 textarea {
   width: 100%;
-  border: 1px solid #aab8aa;
+  border: 1px solid #77869b;
   border-radius: 5px;
   background: white;
   color: var(--ink);
   padding: 9px 10px;
   font-size: 14px;
   line-height: 1.4;
+}
+input:not([type="radio"]), select, textarea {
+  min-height: 44px;
+  font-size: 1rem;
 }
 label > input:not([type="radio"]),
 label > select,
@@ -653,9 +647,7 @@ textarea {
   .stat {
     padding: 14px 10px;
   }
-  .stat i {
-    padding: 7px;
-  }
+
 }
 @media (max-width: 720px) {
   .sidebar {
@@ -687,7 +679,7 @@ textarea {
     gap: 5px;
     padding: 8px 7px;
     margin: 0;
-    min-height: 38px;
+    min-height: 44px;
   }
   .sidebar nav i svg {
     width: 15px;
@@ -755,11 +747,11 @@ textarea {
   .stat i {
     display: none;
   }
-  .stat strong {
+  .stat dd {
     font-size: 25px;
   }
-  .stat span {
-    font-size: 11px;
+  .stat dt {
+    font-size: 13px;
   }
   .eyebrow {
     font-size: 9px;
@@ -807,8 +799,13 @@ textarea {
   .heading h1 {
     font-size: 32px;
   }
+  .sidebar nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .heading {
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 12px;
   }
   .bar .date {
     display: none;
@@ -816,6 +813,7 @@ textarea {
   .case-top {
     flex-wrap: wrap;
   }
+  .kind { flex-wrap: wrap; }
   .pair {
     grid-template-columns: 1fr;
   }
@@ -831,4 +829,11 @@ textarea {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+}
+
+.section-head a { min-height: 44px; }
+.case p, .row p, .empty p { overflow-wrap: anywhere; }
+@media (forced-colors: active) {
+  .sidebar nav a[aria-current="page"] { outline: 2px solid LinkText; outline-offset: -3px; }
+  .sidebar a:focus-visible, .feature button:focus-visible { outline: 3px dashed Highlight; outline-offset: 1px; }
 }

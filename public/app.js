@@ -205,7 +205,7 @@ function practiceNote() {
 }
 function heading(title, detail, button = "") {
   return (
-    '<div class="heading"><div><h1>' +
+    '<div class="heading"><div><h1 tabindex="-1">' +
     esc(title) +
     "</h1><p>" +
     esc(detail) +
@@ -257,13 +257,11 @@ function render() {
     $("#stats").innerHTML = stats
       .map(
         ([name, n, i]) =>
-          '<div class="stat"><span>' +
+          '<div class="stat"><dt>' + icon(i) +
           name +
-          "</span>" +
-          icon(i) +
-          "<strong>" +
+          "</dt><dd>" +
           n +
-          "</strong></div>",
+          "</dd></div>",
       )
       .join("");
     $("#recent").innerHTML =
@@ -471,6 +469,7 @@ form.addEventListener("submit", async (e) => {
     history.replaceState(null, "", "#reports");
     say("Report " + result.ref + " filed. Matching is active.");
     await load();
+    if (view() === "reports") $("#other-view h1")?.focus();
   } catch (err) {
     $("#form-error").textContent = err.message;
   } finally {

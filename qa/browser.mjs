@@ -110,6 +110,8 @@ async function fileReport(page, found, title = "Black canvas campus bag", descri
     .getByRole("article")
     .getByText(title, { exact: true })
     .waitFor();
+  await focusCheck(page, page.getByRole("heading", { name: "My reports", exact: true }),
+    "Filing a report must focus the reports heading");
 }
 try {
   const owner = await visit(),

@@ -25,17 +25,17 @@ try {
     page.on("pageerror", error => errors.push(error.message));
     try {
       await page.goto(new URL("/#desk", origin).href);
-      const entry = page.getByRole("link", { name: /Recover the lost calculator/ });
+      const entry = page.getByRole("link", { name: "Start demo", exact:true });
       await entry.waitFor();
-      assert.ok(await entry.getByText("Recover the lost calculator", { exact: true })
+      assert.ok(await entry
         .evaluate(action => action.getBoundingClientRect().bottom <= innerHeight));
       await entry.press("Enter");
-      await page.getByRole("button", { name: "Claim this calculator" }).press("Enter");
+      await page.getByRole("button", { name: "This could be mine" }).press("Enter");
       const claim = page.getByRole("article", { name: "You’re the owner" });
       const clue = await claim.locator(".trial-hint p").innerText();
       await claim.getByRole("textbox").fill(clue);
       await claim.getByRole("button", { name: "Verify claim" }).press("Enter");
-      await page.getByRole("button", { name: "Show code to the finder" }).press("Enter");
+      await page.getByRole("button", { name: "Show code and switch to finder" }).press("Enter");
       await page.getByRole("button", { name: "Confirm pickup" }).press("Enter");
       await page.getByRole("heading", { name: "Item returned" }).waitFor();
       await page.getByRole("link", { name: /Try the bottle’s photo evidence/ }).press("Enter");

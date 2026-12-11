@@ -62,7 +62,7 @@ function reportRow(report, headingTag) {
     "</span></article>"
   );
 }
-function claimControls(match, demo, transfer = false) {
+function claimControls(match, demo, transfer = false, shownCode = "") {
   let action = "";
   if (match.state === "candidate" && match.canClaim)
     action =
@@ -80,7 +80,7 @@ function claimControls(match, demo, transfer = false) {
       '<p>Your single-use pickup code · valid for 30 minutes from issue</p><strong class="code">' +
       esc(match.code) +
       '</strong><button type="button" class="outline" data-copy-code>Copy pickup code</button>' +
-      (transfer ? '<button type="button" class="outline" data-transfer-code>Show code to the finder</button>' : "");
+      (transfer ? '<button type="button" class="outline" data-transfer-code>Show code and switch to finder</button>' : "");
   if (match.pickupExpired) {
     action += match.canClaim
       ? '<form data-action="renew" data-id="' +
@@ -108,7 +108,7 @@ function claimControls(match, demo, transfer = false) {
         : "Enter the owner’s pickup code") +
       '</label><div class="answer"><input id="p-' +
       esc(match.id) +
-      '" name="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required autocomplete="off"><button class="primary">Confirm pickup</button></div></form>';
+      '" name="code" value="' + esc(shownCode) + '" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required autocomplete="off"><button class="primary">Confirm pickup</button></div></form>';
   if (match.state === "review")
     action +=
       "<p>Bring additional identifying evidence to the campus desk for an in-person review. Online pickup is locked.</p>";
@@ -134,7 +134,7 @@ function inboxGuidance(match) {
   if (match.state === "verified" && !match.pickupExpired && !match.pickupLocked)
     return match.canClaim
       ? "Show your pickup code to the finder when you collect the item."
-      : "Ask the owner for their code when you hand over the item.";
+      : "At collection, ask for the owner’s code. Confirm pickup once you hand the item back.";
   if (match.state === "closed") return "A competing claim was verified. This match is closed.";
   return "";
 }

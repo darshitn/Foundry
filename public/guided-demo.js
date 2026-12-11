@@ -11,24 +11,28 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 const steps = [
   {
-    role: "Recovery desk", record: "A calculator was lost after an exam.", target: "Open the matching report",
-    heading: "Find a possible match",
-    description: "Foundry links two lecture-hall reports. Both describe a calculator with the same chipped cover.",
+    role: "Owner · Match inbox", heading: "Find a possible match",
+    rows: [["Lost report", "Chip on the slide cover"], ["Found report", "Chipped corner near the keypad"]],
+    target: "This could be mine",
+    description: "The owner spots the same chipped cover in both reports. That’s a reason to open a claim.",
   },
   {
-    role: "Owner", record: "What is written inside the cover?", target: "Verify claim",
-    heading: "Prove ownership privately",
-    description: "The chipped cover explains the match. The inscription hidden inside the cover is the owner’s private proof.",
+    role: "Owner · Private claim", heading: "Prove it’s yours",
+    rows: [["Inscription inside the cover", "orbit seven"]],
+    target: "Verify claim",
+    description: "The owner enters “orbit seven,” the inscription hidden inside the cover. A correct answer unlocks a single-use pickup code.",
   },
   {
-    role: "Finder", record: "The owner shows their single-use code.", target: "Confirm pickup",
-    heading: "Hand the item back",
-    description: "The finder enters the owner’s code at collection. Confirming pickup records the return and spends the code.",
+    role: "Finder · At collection", heading: "Now the finder takes over",
+    rows: [["Code shown by the owner", "4182 7603"]],
+    target: "Confirm pickup",
+    description: "The owner shows the code in person. The finder hands back the calculator, enters that code and confirms the return.",
   },
   {
-    role: "Case complete", record: "Calculator returned", target: "Open the practice case",
-    heading: "Try the real practice workflow",
-    description: "Take the owner’s and finder’s roles yourself. The practice case uses Foundry’s matching, verification, and pickup rules.",
+    role: "Recovery desk · Closed case", heading: "Calculator returned",
+    rows: [["Handoff", "Confirmed by finder"], ["Pickup code", "Used · cannot be redeemed again"]],
+    target: "",
+    description: "The return is recorded for both people. Try the calculator case yourself, first as the owner and then as the finder.",
   },
 ];
 
@@ -41,8 +45,8 @@ function positionPointer() {
   const surface = stage.getBoundingClientRect();
   const action = target.getBoundingClientRect();
   const inset = Math.min(16, action.width / 3);
-  stage.style.setProperty("--cursor-x", action.right - surface.left - inset + "px");
-  stage.style.setProperty("--cursor-y", action.top - surface.top + action.height / 2 + "px");
+  stage.style.setProperty("--cursor-x", action.right - surface.left - inset + stage.scrollLeft + "px");
+  stage.style.setProperty("--cursor-y", action.top - surface.top + action.height / 2 + stage.scrollTop + "px");
 }
 
 const layoutObserver = new ResizeObserver(positionPointer);
@@ -52,14 +56,27 @@ layoutObserver.observe(target);
 function paint() {
   const current = steps[step];
   dialog.querySelector("#demo-role").textContent = current.role;
-  dialog.querySelector("#demo-record").textContent = current.record;
+  dialog.querySelector("#demo-record").replaceChildren(...current.rows.flatMap(([label, value]) =>
+    [["dt", label], ["dd", value]].map(([tag, text]) => {
+      const el = document.createElement(tag);
+      el.textContent = text;
+      return el;
+    })));
+  stage.dataset.scene = step;
+  target.hidden = !current.target;
+  tryCase.hidden = step !== steps.length - 1;
   target.textContent = current.target;
-  dialog.querySelector("#demo-step").textContent = `Step ${step + 1} of ${steps.length} · Illustrated walkthrough`;
+  dialog.querySelector("#demo-step").textContent = `Illustrated playback · ${step + 1} of ${steps.length}`;
   dialog.querySelector("#demo-heading").textContent = current.heading;
   dialog.querySelector("#demo-description").textContent = current.description;
   previous.disabled = step === 0;
   next.disabled = step === steps.length - 1;
   positionPointer();
+  const pointer = stage.querySelector(".demo-pointer");
+  if (current.target && !reducedMotion.matches) {
+    pointer.getAnimations().forEach(animation => animation.cancel());
+    pointer.animate([{ transform: "translate(-35px,-26px)" }, { transform: "translate(0,0)" }], { duration: 650, easing: "ease-out" });
+  }
   schedule();
 }
 
@@ -76,7 +93,7 @@ function move(index) {
   paint();
 }
 
-start.closest(".demo-entry").hidden = false;
+start.hidden = false;
 start.addEventListener("click", () => {
   if (!illustration.hasAttribute("src")) illustration.src = illustration.dataset.src;
   dialog.showModal();

@@ -13,6 +13,8 @@ const view = () => {
   return Object.hasOwn(titles, page) ? page : "desk";
 };
 const selectedCase = () => location.hash.slice(1).split("/")[1] || "";
+let claimingRun;
+let finderRun = sessionStorage.getItem("foundry.practice.finder");
 let state,
   liveState,
   loadingVersion = 0;
@@ -99,10 +101,30 @@ function showPage(page) {
   $("#desk-view").hidden = page !== "desk";
   $("#other-view").hidden = page === "desk";
 }
+function renderNextStep(desk) {
+  const panel = $("#desk-next");
+  const current = desk.matches.find(m => m.state === "verified") ??
+    desk.matches.find(alertCandidate) ?? desk.matches.find(m => m.state === "review");
+  const waiting = desk.reports.find(r => r.state === "open");
+  panel.hidden = !current && !waiting;
+  if (panel.hidden) return;
+  let title = waiting?.title ?? "", detail = "Your report is open. New reports are checked automatically.", action = "View my reports";
+  if (current) {
+    title = current.title;
+    action = "Open match inbox";
+    detail = current.pickupLocked || current.state === "review" ? "Bring identifying evidence to the campus desk." :
+      current.pickupExpired ? (current.canClaim ? "Your pickup code expired. Open the match to renew it." : "Ask the owner for a fresh pickup code.") :
+      current.state === "verified" ? (current.canClaim ? "Ready for pickup. Show your code to the finder at collection." : "Ready for pickup. Confirm once you hand the item back.") :
+      "A report shares identifying details. Compare them before answering the private question.";
+  } else if (waiting.kind === "found") detail = "Keep the item safe. Your inbox will update when an owner verifies a claim.";
+  panel.innerHTML = '<h2 id="desk-next-title">' + esc(title) + '</h2><p>' + detail +
+    '</p><a href="' + (current ? '#matches' : '#reports') + '">' + action + '</a>';
+}
 function render() {
   const page = view();
   const real = liveState ?? state;
   showPage(page);
+  renderNextStep(real);
   const gallery = $("#desk-cases");
   if (page === "desk") gallery.querySelector(".load-recovery")?.remove();
   if (page === "desk" && !gallery.querySelector(".case-library")) gallery.innerHTML = caseGallery(true);
@@ -166,7 +188,7 @@ function render() {
   } else if (!Object.hasOwn(caseCatalog, selectedCase())) {
     $("#other-view").innerHTML = caseGallery();
   } else if (selectedCase() !== "backpacks") {
-    $("#other-view").innerHTML = itemDesk(state) + otherCases(selectedCase());
+    $("#other-view").innerHTML = itemDesk(state, finderRun === state.runId, claimingRun === state.runId) + otherCases(selectedCase());
   } else {
     const practiceResults = recordBackpackOutcome(state);
     $("#other-view").innerHTML = '<a class="back-library" href="#lab">← All practice cases</a>' + practiceDesk(state, practiceResults) + otherCases("backpacks");
@@ -346,19 +368,20 @@ document.addEventListener("click", async (e) => {
   }
   const transfer = e.target.closest("[data-transfer-code]");
   if (transfer) {
-    const claim = transfer.closest(".guided-claim");
-    const code = claim.querySelector(".code");
-    const field = claim.querySelector("input[name=code]");
-    if (code && field) {
-      field.value = code.textContent.trim();
-      field.focus();
-      say("The finder received the code. Confirm pickup to record the return.");
-    }
+    if (!state?.runId || state.caseId !== selectedCase()) return;
+    finderRun = state.runId;
+    sessionStorage.setItem("foundry.practice.finder", finderRun);
+    render();
+    $(".guided-claim input[name=code]")?.focus();
+    say("You’re the finder. Confirm pickup after handing back the item.");
     return;
   }
   if (e.target.closest("[data-start-claim]")) {
+    claimingRun = state?.runId;
+    const invitation = e.target.closest(".claim-invitation");
+    if (invitation) invitation.hidden = true;
     const clue = document.querySelector(".trial-hint");
-    if (clue) clue.open = true;
+    if (clue) { clue.closest("article").hidden = false; clue.open = true; }
     const answer = $(".guided-claim input[name=answer]");
     if (answer && clue) answer.setAttribute("aria-describedby", "owner-rehearsal-clue");
     answer?.focus();

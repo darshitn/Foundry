@@ -38,12 +38,12 @@ try {
     if (new URL(request.url()).pathname.startsWith("/cases/")) casePhotos.push(request.url());
   });
   await page.goto(origin + "/#desk");
-  const entry = page.getByRole("link", {name:/Recover the lost calculator/});
+  const entry = page.getByRole("link", {name:"Start demo",exact:true});
   try {
     await entry.waitFor({timeout:5000});
     assert.ok(deskPending, "The calculator entry appears before the desk API responds");
   } finally { releaseDesk(); }
-  assert.ok(await entry.getByText("Recover the lost calculator",{exact:true}).evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+  assert.ok(await entry.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
   await audit("homepage entry");
   assert.ok(casePhotos.length > 0);
   assert.ok(casePhotos.every(url => !/(?:bottle|keys|earbuds|textbook|dent)-640\.jpg$/.test(url)));
@@ -58,7 +58,7 @@ try {
   const calculatorHeading = page.getByRole("heading",{name:"The chipped calculator",level:1});
   await calculatorHeading.waitFor();
   assert.ok(await calculatorHeading.evaluate(el=>el===document.activeElement));
-  await page.getByRole("button",{name:"Claim this calculator"}).click();
+  await page.getByRole("button",{name:"This could be mine"}).click();
   assert.ok(await page.locator('.guided-claim input[name="answer"]').evaluate(el=>el===document.activeElement));
   const accessibility = await page.context().newCDPSession(page);
   const { nodes } = await accessibility.send("Accessibility.getFullAXTree");
@@ -86,15 +86,18 @@ try {
       assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), expectedHeading);
       await audit(id + " after second filing");
     }
-    await page.locator(".trial-hint summary").click();
+    if (id === "calculator") assert.ok(await page.locator(".guided-claim").isVisible(), "Returning to the case resumes the claim");
+    if (!(await page.locator(".trial-hint").evaluate(el=>el.open))) await page.locator(".trial-hint summary").click();
     const answer = await page.locator(".trial-hint p").innerText();
     await page.locator('.item-bench input[name="answer"]').fill(answer);
     await page.getByRole("button",{name:"Verify claim"}).click();
     const code = await page.locator(".code").innerText();
-    await page.getByRole("heading",{name:"Now play the finder"}).waitFor();
+    await page.getByRole("heading",{name:"Ready for pickup"}).waitFor();
+    assert.equal(await page.getByRole("button",{name:"Confirm pickup"}).count(),0);
     if (id === "calculator") await audit("verified pickup");
-    await page.getByRole("button",{name:"Show code to the finder"}).click();
+    await page.getByRole("button",{name:"Show code and switch to finder"}).click();
     const finderCode = page.locator('.guided-claim input[name="code"]');
+    await page.getByRole("heading",{name:"You’re the finder"}).waitFor();
     assert.equal(await finderCode.inputValue(),code);
     assert.ok(await finderCode.evaluate(el=>el===document.activeElement));
     await page.getByRole("button",{name:"Confirm pickup"}).click();

@@ -283,7 +283,7 @@ try {
   await poll(finder);
   await finder.getByRole("status").filter({ hasText: "Ready for pickup: " + firstTitle }).waitFor();
   await openNotifiedMatch(finder, firstTitle);
-  await finder.getByText(/Ask the owner for their code/).waitFor();
+  await finder.getByText(/ask for the owner’s code/i).waitFor();
   assert.equal(await finder.locator(".code").count(),0);
   const pickup = finder.getByLabel("Enter the owner’s pickup code");
   await pickup.fill(await owner.locator(".code").innerText());
@@ -466,7 +466,7 @@ try {
   assert.equal(await retryingStudent.getByRole("article",{name:"Striped pencil pouch",exact:true}).count(),1);
   const guided = await visit(320);
   await guided.emulateMedia({ reducedMotion: "reduce" });
-  const entry = guided.getByRole("button", { name: "Start demo" });
+  const entry = guided.getByRole("button", { name: "Watch walkthrough" });
   const demo = guided.getByRole("dialog", { name: "Recover a lost calculator" });
   const illustration = guided.locator(".demo-stage img");
   assert.equal(await illustration.getAttribute("src"), null);
@@ -482,8 +482,10 @@ try {
   await guided.keyboard.press("Escape");
   await focusCheck(guided, entry, "Closing the demo must return focus to Start demo");
   await entry.press("Enter");
+  assert.equal(await tryCase.isVisible(), false);
+  for (let step = 0; step < 3; step++) await nextStep.press("Enter");
   await tryCase.press("Enter");
-  await guided.getByRole("button", { name: "Claim this calculator" }).waitFor();
+  await guided.getByRole("button", { name: "This could be mine" }).waitFor();
   console.log(JSON.stringify({ scans, findings, failures }, null, 2));
   assert.equal(
     findings.length + failures.length,

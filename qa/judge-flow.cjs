@@ -4,6 +4,11 @@ async function backpackTrials({ page, assert, checkpoint }) {
   await answer.fill("black backpack");
   await answer.press("Enter");
   await page.getByRole("status").filter({ hasText: "did not verify" }).waitFor();
+  await page.waitForFunction(() => {
+    const focused = document.activeElement;
+    return focused?.name === "answer" && focused.value === "" &&
+      !focused.form?.querySelector("button").disabled;
+  });
   await checkpoint("rejected");
   await answer.fill("violet notebook");
   await answer.press("Enter");

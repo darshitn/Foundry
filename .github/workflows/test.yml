@@ -36,6 +36,12 @@ jobs:
       - run: node qa/mobile.mjs
         env:
           BROWSER_PATH: /usr/bin/google-chrome
+      - run: node qa/practice-library.mjs
+        env:
+          BROWSER_PATH: /usr/bin/google-chrome
+      - run: node qa/judge-rehearsal.mjs
+        env:
+          BROWSER_PATH: /usr/bin/google-chrome
 
   postgres:
     runs-on: ubuntu-latest

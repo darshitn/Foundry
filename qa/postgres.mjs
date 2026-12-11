@@ -106,11 +106,32 @@ if (process.argv[2] === "entry") {
     assert.equal((await stranger(b,"photos/analyze",{photo:"synthetic image"})).status,200);
     assert.equal((await finder(a,"photos/analyze",{photo:"synthetic image"})).status,429);
     assert.equal(calls,2);
+    const practice = "practice/calculator";
+    const openings = await Promise.all([a,b].map(host => owner(host, practice + "/open", {})));
+    assert.deepEqual(openings.map(response => response.status), [200,200]);
+    const [trial, simultaneous] = await Promise.all(openings.map(response => response.json()));
+    assert.equal(trial.runId, simultaneous.runId);
+    assert.equal(trial.matches.length, 1);
+    assert.deepEqual(await (await stranger(b, practice)).json(), {opened:false});
+    const claim = {runId:trial.runId, matchId:trial.matches[0].id, answer:trial.hint};
+    const checked = await owner(b, practice + "/verify", claim);
+    assert.equal(checked.status, 200);
+    const code = (await checked.json()).matches[0].code;
+    assert.match(code, /^\d{8}$/);
+    const pickup = {runId:trial.runId, matchId:trial.matches[0].id, code};
+    const pickups = await Promise.all([a,b].map(host => owner(host, practice + "/redeem", pickup)));
+    assert.deepEqual(pickups.map(response => response.status).sort(), [200,409]);
     await stop();
     const fresh = await start("entry");
     assert.equal((await fetch(new URL("/",fresh))).status,200);
     assert.equal((await (await winner(fresh,"desk")).json()).matches[0].state,"recovered");
     assert.equal((await finder(fresh,redeem,{code:verified.code})).status,409);
+    const resumed = await (await owner(fresh, practice)).json();
+    assert.equal(resumed.matches[0].state,"recovered");
+    assert.equal((await owner(fresh, practice + "/redeem", pickup)).status,409);
+    for (const path of ["/case-library.js","/cases/calculator-640.jpg"])
+      assert.equal((await fetch(new URL(path,fresh))).status,200);
+    console.log("PASS practice through production adapter: concurrent open and pickup, session isolation, restart, photos and assets");
     console.log("PASS two processes: stable ETag, owner-bound photo review, one analysis, competing claims, single pickup, persisted recovery");
     await db.query(`INSERT INTO foundry_records SELECT 'reports', 'bench-'||i,
       jsonb_build_object('id','bench-'||i,'owner','bench-finder','scope','campus','kind','found','category','Book',\n        'title','Field journal','description','Grid pages','place','Library','created',0,'question','contents','bucket','campus|Book|found','state',CASE WHEN i%2=0 THEN 'open' ELSE 'closed' END,

@@ -1,32 +1,40 @@
-import { deskSummary, escapeHtml, heading, recentReports, renderIcons, workspaceContent } from "./desk-views.js";
+import { caseCard, empty, esc, heading, icon, icons, practiceDesk, reportRow } from "./views.js";
+import { caseCatalog, caseGallery, itemDesk, otherCases } from "./case-library.js";
 
 const $ = (sel) => document.querySelector(sel);
 const titles = {
   desk: "Recovery desk",
   reports: "My reports",
   matches: "Match inbox",
-  lab: "Practice case",
+  lab: "Practice cases",
 };
-const view = () =>
-  Object.hasOwn(titles, location.hash.slice(1))
-    ? location.hash.slice(1)
-    : "desk";
-let state;       // Snapshot for the active page (live desk or practice case).
-let liveState;   // Live inbox updates also arrive while the practice case is open.
-let loadingVersion = 0;
+const view = () => {
+  const page = location.hash.slice(1).split("/")[0];
+  return Object.hasOwn(titles, page) ? page : "desk";
+};
+const selectedCase = () => location.hash.slice(1).split("/")[1] || "";
+let state,
+  liveState,
+  loadingVersion = 0;
 const form = $("#report-form"),
   dialog = $("#report-dialog");
 const dashboardTags = new WeakMap();
+document.addEventListener("change", (event) => {
+  if (!event.target.matches(".photo-pins input")) return;
+  for (const detail of document.querySelectorAll("[data-inspection]"))
+    detail.hidden = detail.dataset.inspection !== event.target.value;
+});
 async function api(url, data, previous) {
   const tag = previous && dashboardTags.get(previous);
   const res = await fetch(
     "/api/" + url,
     data === undefined
-      ? { cache: "no-store", headers: tag ? { "If-None-Match": tag } : {} }
+      ? { cache: "no-store", headers: tag ? { "If-None-Match": tag } : {}, signal: AbortSignal.timeout(12000) }
       : {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(data),
+          ...(url === "reports" ? { signal: AbortSignal.timeout(20000) } : {}),
         },
   );
   if (tag && res.status === 304) return previous;
@@ -83,7 +91,6 @@ function updateInbox(matches) {
   return count;
 }
 function showPage(page) {
-  $("#crumb").textContent = titles[page];
   document.title = titles[page] + " · Foundry";
   for (const link of document.querySelectorAll("[data-nav]")) {
     if (link.dataset.nav === page) link.setAttribute("aria-current", "page");
@@ -96,22 +103,113 @@ function render() {
   const page = view();
   const real = liveState ?? state;
   showPage(page);
+  const gallery = $("#desk-cases");
+  if (page === "desk") gallery.querySelector(".load-recovery")?.remove();
+  if (page === "desk" && !gallery.querySelector(".case-library")) gallery.innerHTML = caseGallery(true);
+  if (page !== "desk" && gallery.firstChild) gallery.replaceChildren();
   const candidates = updateInbox(real.matches);
+  const newReport =
+    '<button class="primary" data-report="lost">' +
+    icon("plus") +
+    "New report</button>";
   if (page === "desk") {
-    $("#stats").innerHTML = deskSummary(real, candidates);
-    $("#recent").innerHTML = recentReports(real.reports);
+    const stats = [
+      [
+        "Open reports",
+        real.reports.filter((r) => r.state === "open").length,
+        "folder",
+      ],
+      ["Potential matches", candidates, "match"],
+      [
+        "Recovered items",
+        real.matches.filter((m) => m.state === "recovered").length,
+        "check",
+      ],
+    ];
+    $("#stats").innerHTML = stats
+      .map(
+        ([name, n, i]) =>
+          '<div class="stat"><dt>' + icon(i) +
+          name +
+          "</dt><dd>" +
+          n +
+          "</dd></div>",
+      )
+      .join("");
+    $("#recent").innerHTML =
+      real.reports.slice(0, 3).map(report => reportRow(report, "h3")).join("") ||
+      empty(
+        "Your casebook is empty",
+        "File a lost or found report to start tracking an item.",
+      );
+  } else if (page === "reports") {
+    $("#other-view").innerHTML =
+      heading(
+        titles[page],
+        "Lost and found reports filed from this browser.",
+        newReport,
+      ) +
+      (state.reports.map(report => reportRow(report, "h2")).join("") ||
+        empty("No reports yet", "File a report to open a case."));
+  } else if (page === "matches") {
+    $("#other-view").innerHTML =
+      heading(
+        titles[page],
+        "Shared item details trigger match alerts. Possible leads are also listed for review.",
+      ) +
+      (state.matches.map(caseCard).join("") ||
+        empty(
+          "No matches yet",
+          "New reports are checked automatically. Possible matches will appear here.",
+          "match",
+        ));
+  } else if (!Object.hasOwn(caseCatalog, selectedCase())) {
+    $("#other-view").innerHTML = caseGallery();
+  } else if (selectedCase() !== "backpacks") {
+    $("#other-view").innerHTML = itemDesk(state) + otherCases(selectedCase());
   } else {
-    $("#other-view").innerHTML = workspaceContent(page, titles[page], state);
+    const practiceResults = recordBackpackOutcome(state);
+    $("#other-view").innerHTML = '<a class="back-library" href="#lab">← All practice cases</a>' + practiceDesk(state, practiceResults) + otherCases("backpacks");
+    $("#backpack-inspection").append($("#backpack-photograph").content.cloneNode(true));
   }
-  renderIcons();
+  icons();
 }
 let pendingFirstDesk;
+const backpackHistory = new Map();
+
+function recordBackpackOutcome(desk) {
+  const report = desk.reports.find(item => item.kind === "lost");
+  if (!desk.demo || !report) return new Set();
+  const key = "foundry-backpack-results:" + report.id;
+  if (!backpackHistory.has(key)) {
+    let stored = [];
+    try { stored = (sessionStorage.getItem(key) ?? "").split(","); }
+    catch { /* Comparison still works without browser storage. */ }
+    backpackHistory.set(key, new Set(stored.filter(result => result === "returned" || result === "held")));
+  }
+  const results = backpackHistory.get(key);
+  const previousCount = results.size;
+  if (desk.matches.length === 2) {
+    if (!desk.sharedClue && desk.matches.some(match => match.state === "recovered"))
+      results.add("returned");
+    if (desk.sharedClue && desk.matches.every(match => match.state === "review") &&
+        desk.matches.some(match => match.attempts < 3))
+      results.add("held");
+  }
+  if (results.size !== previousCount) {
+    // Persist only outcome labels in this tab, tied to the server's practice report.
+    try { sessionStorage.setItem(key, [...results].join(",")); }
+    catch { /* The in-memory comparison remains available. */ }
+  }
+  return results;
+}
 function readLiveDesk() {
   if (liveState) return api("desk", undefined, liveState);
   // The first response establishes the browser session. Share it with an early form open.
   return pendingFirstDesk ??= api("desk").finally(() => { pendingFirstDesk = undefined; });
 }
-async function load({ silent = false } = {}) {
+let pendingNavigation;
+async function load({ silent = false, navigation = false } = {}) {
   const current = ++loadingVersion,
     page = view();
   try {
@@ -120,12 +218,17 @@ async function load({ silent = false } = {}) {
       : await readLiveDesk();
     if (current !== loadingVersion) return;
     let next = real;
-    if (page === "lab") {
-      next = await api("desk?demo=1", undefined, state?.demo ? state : undefined);
+    const caseId = selectedCase();
+    if (page === "lab" && caseId === "backpacks") {
+      next = await api("desk?demo=1", undefined, state?.demo && !state.caseId ? state : undefined);
       if (!next.matches.length) {
         await api("demo", {});
         next = await api("desk?demo=1");
       }
+    } else if (page === "lab" && Object.hasOwn(caseCatalog, caseId)) {
+      next = await api("practice/" + caseId);
+      if (!next.opened) next = await api("practice/" + caseId + "/open", {});
+      if (silent && state?.caseId === caseId && JSON.stringify(next) === JSON.stringify(state)) next = state;
     }
     if (current !== loadingVersion || page !== view()) return;
     const changed = next !== state || real !== liveState;
@@ -144,7 +247,21 @@ async function load({ silent = false } = {}) {
     state = next;
     if (changed || !silent) render();
   } catch (e) {
-    if (current === loadingVersion) say(e.message);
+    if (current !== loadingVersion || silent) return;
+    if (navigation) {
+      const name = page === "lab" ? "Practice cases" : titles[page];
+      const panel = page === "desk" ? $("#desk-cases") : $("#other-view");
+      panel.querySelector(".load-recovery")?.remove();
+      const recovery = `<section class="load-recovery" aria-labelledby="load-title">
+        <h2 id="load-title" tabindex="-1">Couldn’t load ${esc(name.toLowerCase())}</h2>
+        <p>Check your connection and try again.</p>
+        <button type="button" class="primary" data-retry-view>Try again</button>
+        ${page === "lab" && selectedCase() ? '<a href="#lab">All practice cases</a>' : ""}
+      </section>`;
+      if (page === "desk") panel.insertAdjacentHTML("afterbegin", recovery);
+      else panel.innerHTML = recovery;
+      $("#load-title").focus();
+    } else say(e.name === "TimeoutError" ? "The desk took too long to respond. Try again." : e.message);
   }
 }
 function switchKind() {
@@ -153,14 +270,46 @@ function switchKind() {
   form.elements.answer.required = found;
   form.elements.answer.disabled = !found;
   form.elements.question.disabled = !found;
+  if (!found) clearFieldError(form.elements.answer);
 }
+// Native validation supplies localized messages. Keep them available after
+// the browser's temporary validation bubble disappears.
+function clearFieldError(field) {
+  const error = document.getElementById("error-" + field.name);
+  if (!error) return;
+  const descriptions = (field.getAttribute("aria-describedby") ?? "")
+    .split(" ").filter(id => id && id !== error.id);
+  if (descriptions.length) field.setAttribute("aria-describedby", descriptions.join(" "));
+  else field.removeAttribute("aria-describedby");
+  field.removeAttribute("aria-invalid");
+  error.remove();
+}
+function showFieldError(field) {
+  clearFieldError(field);
+  const error = document.createElement("small");
+  error.id = "error-" + field.name;
+  error.className = "field-error";
+  error.textContent = field.validationMessage;
+  field.closest("label").after(error);
+  field.setAttribute("aria-invalid", "true");
+  field.setAttribute("aria-describedby", [field.getAttribute("aria-describedby"), error.id].filter(Boolean).join(" "));
+}
+form.addEventListener("invalid", event => showFieldError(event.target), true);
+form.addEventListener("input", ({ target }) => {
+  if (!target.hasAttribute("aria-invalid")) return;
+  if (target.validity.valid) clearFieldError(target);
+  else showFieldError(target);
+});
+form.addEventListener("reset", () => {
+  for (const field of form.querySelectorAll("[aria-invalid]")) clearFieldError(field);
+});
 function fillReportOptions(desk) {
   if (form.elements.category.length) return;
-  const option = (x) => "<option>" + escapeHtml(x) + "</option>";
+  const option = (x) => "<option>" + esc(x) + "</option>";
   form.elements.category.innerHTML = desk.categories.map(option).join("");
   form.elements.place.innerHTML = desk.places.map(option).join("");
   form.elements.question.innerHTML = Object.entries(desk.questions)
-      .map(([k, v]) => '<option value="' + escapeHtml(k) + '">' + escapeHtml(v) + "</option>")
+      .map(([k, v]) => '<option value="' + esc(k) + '">' + esc(v) + "</option>")
       .join("");
 }
 async function openReport(kind) {
@@ -177,17 +326,83 @@ async function openReport(kind) {
   if (liveState) return fillReportOptions(liveState);
   const submit = form.querySelector("[type=submit]");
   submit.disabled = form.elements.photo.disabled = true;
-  $("#form-error").textContent = "Loading report options…";
+  $("#form-status").textContent = "Loading report options…";
   try {
     fillReportOptions(await readLiveDesk());
     $("#form-error").textContent = "";
   } catch {
     $("#form-error").textContent = "Could not load report options. Reopen the form to retry.";
   } finally {
+    $("#form-status").textContent = "";
     submit.disabled = form.elements.photo.disabled = false;
   }
 }
 document.addEventListener("click", async (e) => {
+  const retry = e.target.closest("[data-retry-view]");
+  if (retry) {
+    retry.disabled = true;
+    await navigateWithFocus();
+    return;
+  }
+  const transfer = e.target.closest("[data-transfer-code]");
+  if (transfer) {
+    const claim = transfer.closest(".guided-claim");
+    const code = claim.querySelector(".code");
+    const field = claim.querySelector("input[name=code]");
+    if (code && field) {
+      field.value = code.textContent.trim();
+      field.focus();
+      say("The finder received the code. Confirm pickup to record the return.");
+    }
+    return;
+  }
+  if (e.target.closest("[data-start-claim]")) {
+    const clue = document.querySelector(".trial-hint");
+    if (clue) clue.open = true;
+    const answer = $(".guided-claim input[name=answer]");
+    if (answer && clue) answer.setAttribute("aria-describedby", "owner-rehearsal-clue");
+    answer?.focus();
+    return;
+  }
+  if (e.target.closest("[data-show-trials]")) {
+    document.querySelector(".case-experiment")?.focus();
+    return;
+  }
+  const inspect = e.target.closest("[data-inspect-bag]");
+  if (e.target.closest("[data-handoff]")) {
+    document.querySelector(".exhibit [data-copy-code]")?.focus();
+    return;
+  }
+  if (inspect) {
+    document.querySelector('[data-bag="' + inspect.dataset.inspectBag + '"] h2')?.focus();
+    return;
+  }
+  if (e.target.closest("[data-use-clue]") && view() === "lab" && state?.demo) {
+    const bag = state.matches.find(match => match.title === "Black canvas backpack A");
+    const answer = document.getElementById("a-" + bag?.id);
+    if (answer) {
+      answer.value = "violet notebook";
+      answer.focus();
+      say("Practice clue filled for bag A. Select Verify claim to check it.");
+    }
+    return;
+  }
+  const copy = e.target.closest("[data-copy-code]");
+  if (copy) {
+    const code = copy.closest("article").querySelector(".code");
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      say("Pickup code copied.");
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      say("Pickup code selected. Use your device’s Copy command.");
+    }
+    return;
+  }
   if (e.target.closest(".skip")) {
     e.preventDefault();
     $("#main").focus();
@@ -196,7 +411,25 @@ document.addEventListener("click", async (e) => {
   if (e.target.closest("[data-close]")) dialog.close();
   const report = e.target.closest("[data-report]");
   if (report) openReport(report.dataset.report);
-  if (e.target.closest("[data-lab]")) location.hash = "lab";
+
+  const trialAction = e.target.closest("[data-trial-action]");
+  if (trialAction && state?.caseId === selectedCase()) {
+    const destination = location.hash;
+    const reset = trialAction.dataset.trialAction === "reset";
+    trialAction.disabled = true;
+    try {
+      await api("practice/" + state.caseId + "/" + trialAction.dataset.trialAction, {runId:state.runId});
+      if (destination !== location.hash) return;
+      await load();
+      if (destination !== location.hash) return;
+      say(reset ? "Practice case restarted." : "Report filed. Your practice inbox has updated.");
+      const result = reset ? null : $("#photo-comparison-title, #new-practice-match, .guided-claim h2");
+      (result ?? $("#other-view h1"))?.focus();
+    } catch (error) {
+      if (destination === location.hash) say(error.message);
+    } finally { trialAction.disabled = false; }
+    return;
+  }
   const reset = e.target.closest("[data-replay]");
   if (reset) {
     reset.disabled = true;
@@ -263,7 +496,9 @@ form.addEventListener("change", async (e) => {
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   const button = form.querySelector("[type=submit]");
+  const status = $("#form-status");
   button.disabled = true;
+  status.textContent = "Filing your report…";
   $("#form-error").textContent = "";
   try {
     const data = Object.fromEntries(new FormData(form));
@@ -287,13 +522,28 @@ form.addEventListener("submit", async (e) => {
     $("#photo-status").textContent = "";
     delete form.dataset.requestId;
     dialog.close();
-    history.replaceState(null, "", "#reports");
-    say("Report " + result.ref + " filed. Matching is active.");
-    await load();
-    if (view() === "reports") $("#other-view h1")?.focus();
+    if (view() !== "reports") history.pushState(null, "", "#reports");
+    const destination = location.hash;
+    const followUp = result.kind === "found"
+      ? "Keep the item safe. The match inbox will show when a verified owner is ready for pickup."
+      : "Foundry checks incoming reports for a match. Look in Match inbox for updates.";
+    say(result.title + " filed. " + followUp);
+    await load({ navigation: true });
+    if (destination === location.hash && !$("#load-title")) {
+      (document.getElementById("report-" + result.id) ?? $("#other-view h1"))?.focus();
+      const link = $("#notice-link");
+      link.textContent = "Open match inbox";
+      link.dataset.caseId = "";
+      link.hidden = false;
+    }
   } catch (err) {
-    $("#form-error").textContent = err.message;
+    const uncertain = err.name === "TimeoutError" || err instanceof TypeError || err.status >= 500;
+    $("#form-error").textContent = uncertain
+      ? "Couldn’t confirm that your report was saved. Your details are still here. Select File report to retry."
+      : err.message;
+    if (dialog.open) $("#form-error").focus();
   } finally {
+    status.textContent = "";
     button.disabled = false;
   }
 });
@@ -302,18 +552,28 @@ $("#other-view").addEventListener("submit", async (e) => {
   if (!target) return;
   e.preventDefault();
   const button = target.querySelector("button");
+  const destination = location.hash;
   button.disabled = true;
   try {
-    const result = await api(
-      "matches/" + target.dataset.id + "/" + target.dataset.action,
-      Object.fromEntries(new FormData(target)),
-    );
+    const fields = Object.fromEntries(new FormData(target));
+    const result = state?.caseId && view() === "lab"
+      ? await api("practice/" + state.caseId + "/" + target.dataset.action,
+        { ...fields, runId:state.runId, matchId:target.dataset.id })
+      : await api("matches/" + target.dataset.id + "/" + target.dataset.action, fields);
+    if (destination !== location.hash) return;
     say(result.message);
     await load();
+    if (destination !== location.hash) return;
     const caseId = target.dataset.id;
     // The update replaces the case card. Restore focus to the next meaningful control.
     const currentCase = document.getElementById("case-" + caseId);
-    if (currentCase)
+    const decision = view() === "lab" && document.querySelector(".decision h2");
+    if (decision) decision.focus();
+    else if (currentCase?.closest(".guided-claim") && target.dataset.action === "verify" &&
+        !currentCase.closest("article").querySelector("input[name=answer]")) currentCase.focus();
+    else if (currentCase?.closest(".guided-claim") && target.dataset.action === "redeem" &&
+        !currentCase.closest("article").querySelector("input[name=code]")) currentCase.focus();
+    else if (currentCase)
       (
         currentCase.closest("article").querySelector("input") ?? currentCase
       ).focus();
@@ -342,11 +602,19 @@ $("#notice-link").addEventListener("click", (event) => {
   say("");
   (document.getElementById("case-" + id) ?? $("#other-view h1")).focus();
 });
-window.addEventListener("hashchange", () => {
+async function navigateWithFocus() {
+  const destination = location.hash;
   say("");
-  navigate();
-  $("#main").focus({ preventScroll: true });
-});
+  const navigation = navigate();
+  pendingNavigation = navigation;
+  await navigation;
+  if (pendingNavigation === navigation) pendingNavigation = undefined;
+  if (destination === location.hash && !$("#load-title")) {
+    const heading = view() === "desk" ? $("#desk-view h1") : $("#other-view h1");
+    (heading ?? $("#main")).focus();
+  }
+}
+window.addEventListener("hashchange", navigateWithFocus);
 function navigate() {
   const page = view();
   if (liveState && page !== "lab") {
@@ -356,17 +624,22 @@ function navigate() {
     return;
   }
   showPage(page);
+  if (page === "desk") {
+    const gallery = $("#desk-cases");
+    gallery.querySelector(".load-recovery")?.remove();
+    if (!gallery.querySelector(".case-library")) gallery.innerHTML = caseGallery(true);
+    icons();
+  }
   if (page !== "desk")
     $("#other-view").innerHTML = heading(titles[page], "Loading " + titles[page].toLowerCase() + "…");
-  load();
+  return load({ navigation: true });
 }
 setInterval(() => {
-  if (!document.hidden && !dialog.open) load({ silent: true });
+  if (!pendingNavigation && !document.hidden && !dialog.open) load({ silent: true });
 }, 30000);
-$("#today").textContent = new Intl.DateTimeFormat("en-IN", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-}).format(new Date());
-renderIcons();
-navigate();
+icons();
+pendingNavigation = navigate();
+const initialNavigation = pendingNavigation;
+initialNavigation?.finally(() => {
+  if (pendingNavigation === initialNavigation) pendingNavigation = undefined;
+});

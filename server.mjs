@@ -14,6 +14,7 @@ import { imageReader } from "./lib/vision.mjs";
 import { isPublicAsset, sendPublicAsset } from "./lib/public-assets.mjs";
 import { photoReviews } from "./lib/photo-reviews.mjs";
 import { readJsonObject } from "./lib/request-body.mjs";
+import { practiceLibrary } from "./lib/practice-library.mjs";
 
 function createRateLimiter() {
   const hits = new Map();
@@ -83,6 +84,7 @@ export function requestHandler({
   secure = false,
 } = {}) {
   const desk = service(store);
+  const practice = practiceLibrary(store);
   const limit = createRateLimiter();
   const staticFiles = new Map();
   const photos = photoReviews(store, analyze);
@@ -115,6 +117,8 @@ export function requestHandler({
         await sendDashboard(desk, user, url.searchParams.get("demo") === "1", req, res);
         return;
       }
+      const trial = /^\/api\/practice\/([a-z]+)(?:\/(open|reset|advance|verify|renew|redeem))?$/.exec(pathname);
+      if (trial && !trial[2] && req.method === "GET") return json(await practice(user, trial[1], "read"));
       if (req.method !== "POST") throw new Problem(404, "Unknown endpoint.");
       const origin = req.headers.origin;
       const expectedOrigin = (secure ? "https://" : "http://") + req.headers.host;
@@ -125,6 +129,7 @@ export function requestHandler({
       limit(user);
       const acceptsPhoto = pathname === "/api/photos/analyze" || pathname === "/api/reports";
       const data = await readJsonObject(req, acceptsPhoto ? 2100000 : 4096);
+      if (trial?.[2]) return json(await practice(user, trial[1], trial[2], data));
       if (pathname === "/api/demo") {
         await desk.demo(user);
         return json({ message: "Practice case opened." });

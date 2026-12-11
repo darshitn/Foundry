@@ -17,6 +17,14 @@ The **practice case** is private to your browser. It lets you play both roles us
 
 ## From report to return
 
+In the local build, **Practice cases** opens a six-item library at `/#lab`. Start with the calculator to complete a recovery. Try the bottle to see how a reviewed dent changes the match across campus locations, then run the two backpack trials to compare release and review. The keys case starts with an empty inbox, the earbuds exercise the claim-attempt limit, and the textbook lets you test a spent pickup code. Each case has its own private progress and restart control. The five new item photographs are synthetic. The bottle observation is pre-reviewed for this demonstration.
+
+### First-time judge rehearsal
+
+Give three people a fresh phone session at the homepage and say only “Try recovering an item.” Record the first action, time to find the demo, first hesitation, and whether they complete the return without help. Ask which evidence suggested a match and which evidence authorized pickup. The target is three people finding the demo within ten seconds, at least two completing pickup within ninety seconds, and all three explaining the evidence distinction. Repeat on the published URL before judging.
+
+Run `node qa/judge-rehearsal.mjs` for the automated rehearsal of calculator → bottle → backpacks on desktop and mobile. Set `FOUNDRY_TEST_ORIGIN` to the published URL to run the same practice-only checks on a deployment. The script uses fresh browser sessions and exercises the real practice service. Use the human rehearsal above to measure unaided comprehension.
+
 | Stage | What happens |
 | --- | --- |
 | **Report** | The owner and finder file independently with a description, campus area, and observation time. With a photo, Gemini suggests visible attributes that the reporter can correct. Foundry stores the reviewed details and discards the original image. |
@@ -60,7 +68,7 @@ Open [localhost:8080](http://127.0.0.1:8080). Cases persist in the ignored file 
 | **Matching** | Six genuine items in the nine-query synthetic regression set ranked first and triggered exactly one correct alert each. All three absent items stayed quiet. These fixtures measure regression behavior. Real-world accuracy remains unmeasured. |
 | **Security and concurrency** | Against PostgreSQL 17, two independent processes competed for one reservation and then one pickup. Exactly one operation succeeded each time. Tests also cover rejected cross-origin writes, malformed UTF-8, request limits, and session-bound photo receipts. |
 | **Efficiency** | In a local 10,000-report category, the indexed query returned six eligible rows. Across 30 filings, local p95 fell from 42.51 ms to 3.47 ms. This measures the local database workflow, excluding hosted network latency. |
-| **Accessibility** | The Edge suite passed 15 axe scans with zero findings across the tested views. Keyboard checks cover opening a specific match from its notice, preserving an answer draft, and completing pickup. |
+| **Accessibility** | The local Edge suite passed 19 axe scans with zero findings. It checks keyboard recovery, report errors in the browser accessibility tree, light and dark forced colors, and a 320px handoff with increased text spacing. Clipboard tests cover success and denied access using an isolated clipboard. Screen-reader speech and physical-device usability remain unverified. |
 | **Regression suite** | 37 backend tests passed. CI exercises Node 22, 24, and 26, a Chrome recovery flow, and PostgreSQL concurrency. [Verified run](https://github.com/darshitn/Foundry/actions/runs/48526229819) |
 
 Run the backend tests and matching fixtures from the repository root:
@@ -77,18 +85,19 @@ pnpm install --frozen-lockfile
 pnpm run test:browser
 ```
 
+For layout checks, run `node qa/layout.mjs`. It exercises empty, single-report, long-title, and 1,000-report lists from 320px to 1440px. Use `node qa/layout.mjs --inspect` to switch between those fixtures in a local browser.
+
 For database checks, set `FOUNDRY_TEST_DATABASE_URL` to a **disposable, loopback-only PostgreSQL server** with database creation privileges. Run `node qa/postgres.mjs` after installing dependencies. The harness creates and removes its own test database. For standalone performance measurements, run `node qa/matching-benchmark.mjs` or `node qa/dashboard-benchmark.mjs`.
 
 ## Where to read the code
 
 | Component | Source |
 | --- | --- |
-| Browser navigation, report form, keyboard focus, and notifications | [app.js](public/app.js) |
-| Desk, report, match, and practice-case markup | [desk-views.js](public/desk-views.js) |
-| HTTP routes, session cookies, origin checks, and bounded JSON intake | [server.mjs](server.mjs) · [request-body.mjs](lib/request-body.mjs) |
+| Browser navigation, form events, notifications, and accessible case markup | [app.js](public/app.js) · [views.js](public/views.js) |
+| HTTP routes, session cookies, origin checks, and bounded JSON intake | [server.mjs](server.mjs) · [request-body.mjs](lib/request-body.mjs) · [public-assets.mjs](lib/public-assets.mjs) |
 | Candidate eligibility, shared photo evidence, and match reasons | [matching.mjs](lib/matching.mjs) |
-| Report filing, ownership verification, and reservations | [recovery.mjs](lib/recovery.mjs) |
-| Pickup code lifetime and attempt limits | [pickup.mjs](lib/pickup.mjs) |
-| Dashboard queries, ranking, and fields visible to each participant | [dashboard-views.mjs](lib/dashboard-views.mjs) |
-| Photo review receipts, quotas, and Google image analysis | [photo-reviews.mjs](lib/photo-reviews.mjs) · [vision.mjs](lib/vision.mjs) |
+| Claim verification, ambiguous evidence, reservations, and redemption | [recovery.mjs](lib/recovery.mjs) |
+| Public dashboard fields and role-specific pickup code visibility | [dashboard-views.mjs](lib/dashboard-views.mjs) |
+| Report validation and public input errors | [validation.mjs](lib/validation.mjs) |
+| Photo analysis, quota reservations, and session-bound review receipts | [vision.mjs](lib/vision.mjs) · [photo-reviews.mjs](lib/photo-reviews.mjs) |
 | Durable storage and atomic transactions | [postgres.mjs](lib/postgres.mjs) · [store.mjs](lib/store.mjs) |

@@ -1,6 +1,4 @@
-module.exports = async function rehearse({ page, assert, checkpoint }) {
-  await page.getByText("Your casebook is empty").waitFor();
-  await page.getByRole("button", { name: "Open practice case" }).press("Enter");
+async function backpackTrials({ page, assert, checkpoint }) {
   const bag = page.getByRole("article", { name: "Black canvas backpack A" });
   const answer = bag.getByRole("textbox");
   await answer.fill("black backpack");
@@ -19,15 +17,23 @@ module.exports = async function rehearse({ page, assert, checkpoint }) {
   await checkpoint("recovered");
   assert.equal(await page.locator(".code").count(), 0);
   await page.getByRole("button", { name: "Replay with identical clues" }).click();
-  await page.getByText(/both bags contain one/).waitFor();
+  await page.getByText(/Identical-clue trial/).waitFor();
   await answer.fill("violet notebook");
   await answer.press("Enter");
   await page.getByRole("status").filter({ hasText: /both claims are held/i }).waitFor();
-  await page.getByText(/Online pickup is locked/).nth(1).waitFor();
+  await page.getByText(/No pickup code was issued/).waitFor();
   assert.equal(await page.locator(".code").count(), 0);
   await page.getByText("Both claims held", { exact: true }).waitFor();
   await checkpoint("held");
+  await page.getByText("2 of 2 observed this visit").waitFor();
   await page.getByRole("button", { name: "Restart original case" }).press("Enter");
   await page.getByRole("button", { name: "Verify claim" }).nth(1).waitFor();
   assert.equal(await page.locator(".case input").first().inputValue(), "");
+}
+
+module.exports = async function rehearse(context) {
+  await context.page.getByText("Your casebook is empty").waitFor();
+  await context.page.locator('#desk-cases a[href="#lab/backpacks"]').press("Enter");
+  await backpackTrials(context);
 };
+module.exports.backpackTrials = backpackTrials;

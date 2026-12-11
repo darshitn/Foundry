@@ -79,6 +79,27 @@ test("the indexed search and the matcher agree on both inclusive time boundaries
   }
 });
 
+test("the found board counts only opted-in open items and removes a reservation atomically", async () => {
+  const app = desk();
+  await app.report("private-finder", { ...found, category: "Book" });
+  await app.report("owner", { ...lost, listOnBoard: true });
+  await app.demo("visitor");
+  assert.deepEqual(await app.foundBoard(), []);
+  const report = { ...found, listOnBoard: true, pickupPlace: "Cafeteria", requestId: randomUUID() };
+  await Promise.all([app.report("finder", report), app.report("finder", report)]);
+  assert.deepEqual(await app.foundBoard(), [{ category: "Bag", place: "Library", count: 1 }]);
+  const [match] = (await app.dashboard("owner")).matches;
+  assert.equal(match.pickupPlace, undefined);
+  await app.verify("owner", match.id, found.answer);
+  assert.deepEqual(await app.foundBoard(), []);
+  const [verified] = (await app.dashboard("owner")).matches;
+  assert.equal(verified.pickupPlace, "Cafeteria");
+  await app.redeem("finder", match.id, verified.code);
+  const [returned] = (await app.dashboard("owner")).matches;
+  assert.equal(returned.verifiedAt, now);
+  assert.equal(returned.returnedAt, now);
+});
+
 test("reports match in either arrival order and never match their own author", async () => {
   const app = desk();
   await app.report("finder", found);

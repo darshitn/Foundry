@@ -41,16 +41,22 @@
         <section id="desk-view">
           <header class="intake-head">
             <div><h1 tabindex="-1">Recovery desk</h1>
-            <p>Campus lost &amp; found</p></div>
+            <p>Lost something on campus? File a report here. When a finder’s report matches, claim your item in your inbox.</p></div>
           <div class="intake-choices">
             <button data-report="lost"><i data-icon="match"></i>Report a lost item<i data-icon="arrow"></i></button>
             <button data-report="found"><i data-icon="bag"></i>Report a found item<i data-icon="arrow"></i></button>
           </div>
           </header>
-          <div class="demo-entry" hidden>
-            <p>See how two campus reports lead to a verified return.</p>
-            <button type="button" class="primary" id="start-demo">Start demo</button>
-          </div>
+          <div class="desk-links"><a href="#matches">Check my matches</a><a href="#board">Browse found items</a></div>
+          <section id="desk-next" class="case" hidden aria-labelledby="desk-next-title"></section>
+          <section class="demo-entry" aria-labelledby="feature-case">
+            <div class="feature-evidence"><img src="/cases/calculator-640.jpg" width="640" height="285" fetchpriority="high" alt="Scientific calculator with its slide cover removed"></div>
+            <div class="feature-story"><h2 id="feature-case">Who gets the calculator?</h2>
+              <p>A chipped cover brings two reports together. Follow the evidence from the lecture hall to the library pickup.</p>
+              <div class="demo-choices"><button type="button" class="primary" id="start-demo" hidden>Watch walkthrough</button><a class="outline" href="#lab/intake">Start demo</a></div>
+              <small>Fictional case · Play both sides</small>
+            </div>
+          </section>
           <section id="desk-cases" aria-label="Practice cases"></section>
           <dl class="stats" id="stats" aria-label="Recovery summary"></dl>
           <div class="section-head">
@@ -62,6 +68,17 @@
             ></a>
           </div>
           <div id="recent"></div>
+        </section>
+        <section id="board-view" hidden aria-labelledby="board-title">
+          <header class="heading"><h1 id="board-title" tabindex="-1">Found items</h1>
+          <p>Finders can list the category and campus area of an item they are holding. Recognize one? File your own lost report so Foundry can compare the details.</p></header>
+          <div class="board-filters"><label>Category<select id="board-category"><option value="">All categories</option></select></label>
+          <label>Campus area<select id="board-place"><option value="">All areas</option></select></label>
+          <button type="button" id="board-refresh" class="outline">Refresh listings</button></div>
+          <p id="board-status" role="status"></p><div id="board-results"></div>
+          <p>Already filed? <a href="#matches">Open your match inbox</a></p>
+          <p>Exploring the demo? <a href="#lab">Browse fictional practice cases</a></p>
+          <button type="button" class="outline" data-report="lost">File a lost report</button>
         </section>
         <section id="other-view" hidden></section>
       </main>
@@ -105,25 +122,25 @@
         <button type="button" class="iconbtn" data-demo-close>Close demo</button>
       </div>
       <div class="demo-content">
-        <div class="demo-stage" aria-hidden="true">
-          <img data-src="/cases/calculator-300.jpg" width="300" height="134" alt="">
+        <div class="demo-caption">
+          <label class="demo-chapter">Chapter<select id="demo-chapter"></select></label><p id="demo-step"></p>
+          <h3 id="demo-heading" aria-live="polite"></h3>
+          <p id="demo-description"></p>
+        </div>
+        <div class="demo-stage" role="group" aria-label="Illustrated case record">
+          <div class="demo-object"><img data-src="/cases/calculator-300.jpg" width="300" height="134" alt=""><span>Scientific calculator<small>Lecture hall</small></span></div>
           <div class="demo-screen">
-            <span id="demo-role"></span>
-            <strong id="demo-record"></strong>
+            <strong id="demo-role"></strong>
+            <dl id="demo-record"></dl><div id="demo-pass" hidden><small>Practice pickup code</small><strong>4182 7603</strong></div>
             <span id="demo-target"></span>
           </div>
           <span class="demo-pointer"></span>
-        </div>
-        <div class="demo-caption" role="status" aria-atomic="true">
-          <p id="demo-step"></p>
-          <h3 id="demo-heading"></h3>
-          <p id="demo-description"></p>
         </div>
         <div class="demo-controls">
           <button type="button" class="outline" data-demo-prev>Back</button>
           <button type="button" class="outline" data-demo-play>Pause</button>
           <button type="button" class="outline" data-demo-next>Next</button>
-          <a class="primary" href="#lab/calculator" data-demo-try>Try it yourself</a>
+          <a class="primary" href="#lab/intake" data-demo-try>Try it yourself</a>
         </div>
       </div>
     </dialog>
@@ -137,7 +154,7 @@
         </button>
       </div>
       <form id="report-form">
-        <p id="report-instructions" class="hint">Include an item name, category, description, time, and campus area. Photos are optional. Found items also need a private ownership clue.</p>
+        <p id="report-instructions" class="hint">Include an item name, category, description, time, and campus area. Photos are optional. Check My reports for updates. Found items also need a private ownership clue.</p>
         <fieldset class="kind">
           <legend>Report type</legend>
           <label
@@ -199,6 +216,8 @@
           ><small class="hint" id="photo-status" role="status"></small>
         </div>
         <div id="clue-fields" hidden>
+          <label>Pickup area after verification (optional)<select name="pickupPlace"><option value="">Arrange at collection</option></select></label>
+          <label class="board-consent"><input type="checkbox" name="listOnBoard"> List the category and campus area on the found-items board until the item is reserved.</label>
           <label
             >Private ownership question<select name="question"></select></label
           ><label
@@ -210,7 +229,7 @@
               aria-describedby="clue-help"
               placeholder="A detail the owner would know" /></label
           ><small class="hint" id="clue-help"
-            >Use a distinctive mark or contents already known to you. Keep
+            >Choose a detail the owner can recall. Keep it out of your description and photo. If you cannot identify a private detail, take the item to the campus desk. Keep
             personal IDs, passwords and contact details out of reports.</small
           >
         </div>

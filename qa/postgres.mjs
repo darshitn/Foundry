@@ -75,14 +75,15 @@ if (process.argv[2] === "entry") {
     const initial = await owner(a,"desk");
     const conditional = { "if-none-match":initial.headers.get("etag") };
     assert.equal((await owner(b,"desk",undefined,conditional)).status,304);
-    const preview = await finder(a,"photos/analyze",{photo:"synthetic image"});
+    const samplePhoto = "data:image/jpeg;base64," + Buffer.concat([Buffer.from([255,216,255]),Buffer.alloc(24)]).toString("base64");
+    const preview = await finder(a,"photos/analyze",{photo:samplePhoto});
     const { receipt } = await preview.json();
     assert.ok(receipt);
     assert.equal((await stranger(b,"reports",{...found,photoReceipt:receipt})).status,400);
-    assert.equal((await finder(b,"reports",{...found,title:"",photo:"synthetic image"})).status,400);
+    assert.equal((await finder(b,"reports",{...found,title:"",photo:samplePhoto})).status,400);
     for (const host of [b,a])
       assert.equal((await finder(host,"reports",{...found,photoReceipt:receipt})).status,201);
-    assert.equal((await finder(b,"reports",{...found,photo:"synthetic image"})).status,201);
+    assert.equal((await finder(b,"reports",{...found,photo:samplePhoto})).status,201);
     assert.equal(calls,1);
     const updated = await owner(b,"desk",undefined,conditional);
     assert.equal(updated.status,200);
@@ -103,8 +104,8 @@ if (process.argv[2] === "entry") {
     // Seed the last available desk-wide slot, then consume it on a different process.
     await db.query(`UPDATE foundry_records SET payload=jsonb_set(payload,'{count}','239')
       WHERE collection='photoLimits' AND id='desk-total'`);
-    assert.equal((await stranger(b,"photos/analyze",{photo:"synthetic image"})).status,200);
-    assert.equal((await finder(a,"photos/analyze",{photo:"synthetic image"})).status,429);
+    assert.equal((await stranger(b,"photos/analyze",{photo:samplePhoto})).status,200);
+    assert.equal((await finder(a,"photos/analyze",{photo:samplePhoto})).status,429);
     assert.equal(calls,2);
     const practice = "practice/calculator";
     const openings = await Promise.all([a,b].map(host => owner(host, practice + "/open", {})));

@@ -57,7 +57,7 @@ async function sendDashboard(desk, user, demo, req, res) {
   const previous = req.headers["if-none-match"];
   const result = await desk.dashboard(user, demo, {
     previous,
-    tagFor: (revision) => '"' + createHash("sha256").update("foundry-desk-v3")
+    tagFor: (revision) => '"' + createHash("sha256").update("foundry-desk-v4")
       .update(JSON.stringify([user, demo, revision])).digest("base64url") + '"',
   });
   if (!result.dashboard) {
@@ -112,12 +112,13 @@ export function requestHandler({
         return;
       }
       if (!pathname.startsWith("/api/")) throw new Problem(404, "Page not found.");
+      if (req.method === "GET" && pathname === "/api/found-board") return json(await desk.foundBoard());
       const user = sessionUser(req, res, secure);
       if (req.method === "GET" && pathname === "/api/desk") {
         await sendDashboard(desk, user, url.searchParams.get("demo") === "1", req, res);
         return;
       }
-      const trial = /^\/api\/practice\/([a-z]+)(?:\/(open|reset|advance|verify|renew|redeem))?$/.exec(pathname);
+      const trial = /^\/api\/practice\/([a-z]+)(?:\/(open|reset|advance|wait|filefound|filelost|verify|renew|redeem))?$/.exec(pathname);
       if (trial && !trial[2] && req.method === "GET") return json(await practice(user, trial[1], "read"));
       if (req.method !== "POST") throw new Problem(404, "Unknown endpoint.");
       const origin = req.headers.origin;

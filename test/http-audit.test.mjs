@@ -5,8 +5,8 @@ import { request } from "node:http";
 import { application } from "../server.mjs";
 import { localStore } from "../lib/store.mjs";
 
-async function openDesk(t) {
-  const server = application({ store: localStore() });
+async function openDesk(t, store = localStore()) {
+  const server = application({ store });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise((resolve) => server.close(resolve)));
@@ -76,4 +76,27 @@ test("public assets preserve HEAD and conditional GET while keeping server files
   assert.equal(await cached.text(), "");
   assert.equal((await fetch(root + "/server.mjs")).status, 404);
   assert.equal((await fetch(url, { method: "POST" })).status, 404);
+});
+
+test("browsing public listings leaves the private desk session to the desk request", async t => {
+  const {root} = await openDesk(t);
+  const response = await fetch(root + "/api/found-board");
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), []);
+  assert.equal(response.headers.get("set-cookie"), null);
+});
+
+test("image intake validates the file before reserving either photo budget", async t => {
+  const store = localStore();
+  const {root, cookie} = await openDesk(t, store);
+  const preview = photo => fetch(root + "/api/photos/analyze", {
+    method:"POST", headers:{cookie,"content-type":"application/json"}, body:JSON.stringify({photo}),
+  });
+  assert.equal((await preview("incomplete photo")).status, 400);
+  assert.equal(store.snapshot().photoLimits, undefined);
+  const sample = Buffer.concat([Buffer.from([255,216,255]),Buffer.alloc(24)]);
+  assert.equal((await preview("data:image/jpeg;base64," + sample.toString("base64"))).status, 200);
+  const budgets = Object.values(store.snapshot().photoLimits);
+  assert.equal(budgets.length, 2);
+  assert.ok(budgets.every(budget => budget.count === 1));
 });

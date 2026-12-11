@@ -1,5 +1,6 @@
 {
   "framework": null,
+  "git": { "deploymentEnabled": { "review/foundry-recovery-demo": false } },
   "regions": ["sin1"],
   "functions": { "api/index.mjs": { "includeFiles": "public/**" } },
   "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]

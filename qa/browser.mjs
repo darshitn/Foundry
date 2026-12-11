@@ -75,8 +75,9 @@ async function openNotifiedMatch(page, title) {
   await link.focus();
   await page.keyboard.press("Enter");
   const card = page.getByRole("article", { name: title, exact: true });
-  await focusCheck(page, card.getByRole("heading"), "Match notice must focus the named case");
-  assert.equal(new URL(page.url()).hash, "#matches");
+  await focusCheck(page, card.getByRole("heading", { level: 2 }), "Match notice must focus the named case");
+  const headingId = await card.getByRole("heading", {level:2}).getAttribute("id");
+  assert.equal(new URL(page.url()).hash, "#matches/" + headingId.slice("case-".length));
   assert.equal(await link.count(), 0);
 }
 async function poll(page, base = origin) {
@@ -100,6 +101,10 @@ async function fileReport(page, found, title = "Black canvas campus bag", descri
     .getByLabel("Item description")
     .fill(description);
   if (found) {
+    if (photo) {
+      await page.getByRole("checkbox", { name: /List the category/ }).check();
+      await page.getByLabel(/Pickup area after verification/).selectOption("Cafeteria");
+    }
     await page.getByLabel("Expected answer").fill(photo ? "violet notebook" : "hidden thimble");
   }
   if (photo) {
@@ -220,6 +225,16 @@ try {
   assert.deepEqual(await messages(), []);
   await owner.getByRole("link", { name: "Match inbox", exact: true }).waitFor();
   await fileReport(finder, true);
+  const visitor = await visit(390);
+  await visitor.getByRole("link", { name: "Browse found items" }).press("Enter");
+  await visitor.getByText("1 open listing", {exact:true}).waitFor();
+  await audit(visitor, "mobile found board");
+  await visitor.locator("#board-category").selectOption("Keys");
+  await visitor.getByText(/No open listings here/).waitFor();
+  await visitor.locator("#board-category").selectOption("Bag");
+  await visitor.getByRole("button", { name: /^This could be mine: Bag at / }).press("Enter");
+  assert.equal(await visitor.locator('#report-form select[name="category"]').inputValue(), "Bag");
+  await visitor.keyboard.press("Escape");
   await poll(owner);
   await owner.getByRole("status").filter({ hasText: firstTitle }).waitFor();
   const firstAlert = "New match in your inbox: " + firstTitle + ".";
@@ -267,6 +282,7 @@ try {
   await card.getByRole("textbox").fill("violet notebook");
   await card.getByRole("textbox").press("Enter");
   await owner.locator(".code").waitFor();
+  await card.getByText(/Finder’s pickup area.*Cafeteria/).last().waitFor();
   await card.getByText(/Show your pickup code to the finder/).waitFor();
   // Isolate the browser clipboard contract from the developer's system clipboard.
   await owner.evaluate(() => Object.defineProperty(navigator, "clipboard", {
@@ -279,11 +295,15 @@ try {
   await owner.getByRole("button", { name: "Copy pickup code" }).press("Enter");
   await owner.getByText(/Pickup code selected/).waitFor();
   assert.equal(await owner.evaluate(() => getSelection().toString()), await owner.locator(".code").innerText());
+  await owner.locator('[data-nav="desk"]').click();
+  await owner.locator("#desk-next").getByRole("link",{name:"Open match for " + firstTitle}).press("Enter");
+  await focusCheck(owner, card.getByRole("heading",{level:2}), "Desk action must focus the selected match");
+  assert.ok(new URL(owner.url()).hash.startsWith("#matches/"));
   await audit(owner, "verified owner");
   await poll(finder);
   await finder.getByRole("status").filter({ hasText: "Ready for pickup: " + firstTitle }).waitFor();
   await openNotifiedMatch(finder, firstTitle);
-  await finder.getByText(/Ask the owner for their code/).waitFor();
+  await finder.getByRole("article", {name:firstTitle, exact:true}).getByText(/ask for the owner’s code/i).waitFor();
   assert.equal(await finder.locator(".code").count(),0);
   const pickup = finder.getByLabel("Enter the owner’s pickup code");
   await pickup.fill(await owner.locator(".code").innerText());
@@ -294,6 +314,10 @@ try {
     finder.getByRole("heading", { name: "Black canvas campus bag" }),
     "Handoff must restore focus to the recovered case",
   );
+  await finder.getByRole("article", {name:firstTitle, exact:true}).getByText("Case history").click();
+  await finder.getByText("Finder confirmed the return", {exact:false}).first().waitFor();
+  await visitor.getByRole("button", {name:"Refresh listings"}).click();
+  await visitor.getByText(/No open listings here/).waitFor();
   await audit(finder, "320px recovered handoff");
   await finder.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
   const inspector = await finder.context().newCDPSession(finder);
@@ -464,26 +488,44 @@ try {
   assert.equal((await retried).postDataJSON().requestId,savedRequest);
   await retryingStudent.getByRole("article",{name:"Striped pencil pouch",exact:true}).waitFor();
   assert.equal(await retryingStudent.getByRole("article",{name:"Striped pencil pouch",exact:true}).count(),1);
+  const boardVisitor = await browser.newPage({viewport:{width:390,height:844}});
+  await boardVisitor.route("**/api/desk", route => route.fulfill({status:503,json:{error:"Temporary failure"}}), {times:1});
+  await boardVisitor.goto(origin + "/#board");
+  await boardVisitor.getByRole("heading",{name:"Couldn’t load found items"}).waitFor();
+  await focusCheck(boardVisitor, boardVisitor.locator("#load-title"), "Found board error must receive focus");
+  await boardVisitor.getByRole("button",{name:"Try again"}).press("Enter");
+  await boardVisitor.waitForFunction(() => document.activeElement?.id === "board-title");
+  assert.ok(await boardVisitor.locator("#board-category option").count() > 1);
+  await boardVisitor.close();
   const guided = await visit(320);
   await guided.emulateMedia({ reducedMotion: "reduce" });
-  const entry = guided.getByRole("button", { name: "Start demo" });
+  const entry = guided.getByRole("button", { name: "Watch walkthrough" });
   const demo = guided.getByRole("dialog", { name: "Recover a lost calculator" });
   const illustration = guided.locator(".demo-stage img");
   assert.equal(await illustration.getAttribute("src"), null);
   await entry.press("Enter");
   assert.equal(await illustration.getAttribute("src"), "/cases/calculator-300.jpg");
-  await guided.clock.fastForward(7000);
-  await demo.getByRole("heading", { name: "Find a possible match" }).waitFor();
+  await guided.clock.fastForward(10000);
+  await demo.getByRole("heading", { name: "A calculator is left behind" }).waitFor();
   await audit(guided, "guided demo with reduced motion");
+  await guided.emulateMedia({ forcedColors:"active", colorScheme:"dark" });
+  await guided.locator("#demo-chapter").selectOption("6");
+  await audit(guided, "finder handoff in dark forced colors");
+  await guided.locator("#demo-chapter").selectOption("0");
+  await guided.emulateMedia({ forcedColors:"none", colorScheme:"light" });
   const nextStep = demo.getByRole("button", { name: "Next" });
-  for (let step = 0; step < 3; step++) await nextStep.press("Enter");
+  for (let step = 0; step < 7; step++) await nextStep.press("Enter");
   const tryCase = demo.getByRole("link", { name: "Try it yourself" });
   await focusCheck(guided, tryCase, "The final step must focus the practice case link");
   await guided.keyboard.press("Escape");
   await focusCheck(guided, entry, "Closing the demo must return focus to Start demo");
   await entry.press("Enter");
+  assert.equal(await tryCase.isVisible(), false);
+  for (let step = 0; step < 7; step++) await nextStep.press("Enter");
   await tryCase.press("Enter");
-  await guided.getByRole("button", { name: "Claim this calculator" }).waitFor();
+  await guided.getByRole("button", {name:"File the found report"}).click();
+  await guided.getByRole("button", {name:"File my lost report"}).click();
+  await guided.getByRole("button", { name: "This could be mine" }).waitFor();
   console.log(JSON.stringify({ scans, findings, failures }, null, 2));
   assert.equal(
     findings.length + failures.length,

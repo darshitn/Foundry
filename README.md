@@ -2,7 +2,7 @@
 
 Foundry is a campus lost-and-found desk that helps an owner recognize an item and a finder return it to the right person. A photo of a black backpack might match several reports. Foundry shows which details the reports share, asks for a private clue, and records pickup only after the finder redeems the owner's single-use code.
 
-**[Try the two-backpack case](https://foundry-pearl-two.vercel.app/#lab)** · [Open the live desk](https://foundry-pearl-two.vercel.app/) · [Download the 20-second demo](https://github.com/darshitn/Foundry/raw/refs/heads/main/docs/demo/foundry.mp4) · [CI results](https://github.com/darshitn/Foundry/actions/workflows/test.yml)
+**[Try the two-backpack case](https://foundry-pearl-two.vercel.app/#lab/backpacks)** · [Open the live desk](https://foundry-pearl-two.vercel.app/) · [Download the 20-second demo](https://github.com/darshitn/Foundry/raw/refs/heads/main/docs/demo/foundry.mp4) · [CI results](https://github.com/darshitn/Foundry/actions/workflows/test.yml)
 
 [![Foundry demo preview. Two similar black backpacks sit side by side. Open the video to see a reviewed photo detail lead to a verified pickup.](docs/demo/preview.jpg)](docs/demo/foundry.mp4)
 
@@ -10,14 +10,14 @@ Foundry is a campus lost-and-found desk that helps an owner recognize an item an
 
 The **practice case** is private to your browser. It lets you play both roles using the same matching, verification, and pickup logic as the live desk.
 
-1. Open the [practice case](https://foundry-pearl-two.vercel.app/#lab). Two similar bags appear in the shortlist. For bag A, try **black backpack**. A visible description leaves pickup locked.
+1. Open the [practice case](https://foundry-pearl-two.vercel.app/#lab/backpacks). Two similar bags appear in the shortlist. For bag A, try **black backpack**. A visible description leaves pickup locked.
 2. Answer **violet notebook**. Bag A is reserved, the competing match closes, and the owner receives an eight-digit pickup code.
 3. Enter that code in the finder's handoff field and select **Confirm pickup**. Refresh the page. The case still shows **Recovered**.
 4. Select **Replay with identical clues** and give the same answer. This time both bags fit the evidence. Foundry holds both claims for an in-person check.
 
 ## From report to return
 
-In the local build, **Practice cases** opens a six-item library at `/#lab`. Start with the calculator to complete a recovery. Try the bottle to see how a reviewed dent changes the match across campus locations, then run the two backpack trials to compare release and review. The keys case starts with an empty inbox, the earbuds exercise the claim-attempt limit, and the textbook lets you test a spent pickup code. Each case has its own private progress and restart control. The five new item photographs are synthetic. The bottle observation is pre-reviewed for this demonstration.
+The local desk includes 19 fictional practice cases. **Watch walkthrough** illustrates the eight steps from a filed report to a confirmed return. **Start demo** opens the calculator handoff, where you file both prepared reports, compare the chip, give the private inscription, switch to the finder and confirm pickup. The live found-items board stays separate. Search the practice archive by item, category or campus area, or filter by the decision you want to try. The flask has a pre-reviewed photo observation, the backpacks can trigger ambiguous-proof review, and the lab timer can advance its own clock to exercise code renewal.
 
 ### First-time judge rehearsal
 
@@ -67,8 +67,8 @@ Open [localhost:8080](http://127.0.0.1:8080). Cases persist in the ignored file 
 | **Hosted recovery** | In two independent sessions, a reviewed photo detail produced a match across campus areas. A wrong answer kept pickup locked. The correct answer enabled one pickup. In a separate production check, a recovered practice case survived a redeploy and rejected its spent code. |
 | **Matching** | Six genuine items in the nine-query synthetic regression set ranked first and triggered exactly one correct alert each. All three absent items stayed quiet. These fixtures measure regression behavior. Real-world accuracy remains unmeasured. |
 | **Security and concurrency** | Against PostgreSQL 17, two independent processes competed for one reservation and then one pickup. Exactly one operation succeeded each time. Tests also cover rejected cross-origin writes, malformed UTF-8, request limits, and session-bound photo receipts. |
-| **Efficiency** | In a local 10,000-report category, the indexed query returned six eligible rows. Across 30 filings, local p95 fell from 42.51 ms to 3.47 ms. This measures the local database workflow, excluding hosted network latency. |
-| **Accessibility** | The local Edge suite passed 19 axe scans with zero findings. It checks keyboard recovery, report errors in the browser accessibility tree, light and dark forced colors, and a 320px handoff with increased text spacing. Clipboard tests cover success and denied access using an isolated clipboard. Screen-reader speech and physical-device usability remain unverified. |
+| **Efficiency** | In a local 10,000-report category, the indexed query returned six eligible rows. Across 30 filings per strategy in the latest local run, p95 was 103.95 ms for the broad bucket lookup and 4.84 ms for the indexed window. This measures the local database workflow, excluding hosted network latency. |
+| **Accessibility** | The local Edge suite passed 24 accessibility scans with zero findings, plus 33 scans of practice cases. It checks keyboard recovery, report errors in the browser accessibility tree, light and dark forced colors, and a 320px handoff with increased text spacing. Clipboard tests cover success and denied access using an isolated clipboard. Screen-reader speech and physical-device usability remain unverified. |
 | **Regression suite** | 37 backend tests passed. CI exercises Node 22, 24, and 26, a Chrome recovery flow, and PostgreSQL concurrency. [Verified run](https://github.com/darshitn/Foundry/actions/runs/48526229819) |
 
 Run the backend tests and matching fixtures from the repository root:
@@ -83,6 +83,9 @@ For browser checks, install **pnpm 10** and use an installed Microsoft Edge on W
 ```sh
 pnpm install --frozen-lockfile
 pnpm run test:browser
+node qa/practice-library.mjs
+node qa/judge-rehearsal.mjs
+node qa/mobile.mjs
 ```
 
 For layout checks, run `node qa/layout.mjs`. It exercises empty, single-report, long-title, and 1,000-report lists from 320px to 1440px. Use `node qa/layout.mjs --inspect` to switch between those fixtures in a local browser.

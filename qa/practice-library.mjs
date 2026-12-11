@@ -10,7 +10,9 @@ server.listen(0,"127.0.0.1");
 await once(server,"listening");
 const origin = "http://127.0.0.1:" + server.address().port;
 const browser = await chromium.launch({channel: process.platform === "win32" ? "msedge" : "chromium",executablePath:process.env.BROWSER_PATH});
-const ids = ["calculator","bottle","keys","earbuds","textbook"];
+import { fieldCases } from "../public/practice-index.js";
+const ids = ["calculator","bottle","keys","earbuds","textbook", ...Object.keys(fieldCases)];
+const extraServers = [];
 const errors = [];
 let scans = 0;
 try {
@@ -38,18 +40,18 @@ try {
     if (new URL(request.url()).pathname.startsWith("/cases/")) casePhotos.push(request.url());
   });
   await page.goto(origin + "/#desk");
-  const entry = page.getByRole("link", {name:/Recover the lost calculator/});
+  const entry = page.getByRole("link", {name:"Start demo",exact:true});
   try {
     await entry.waitFor({timeout:5000});
     assert.ok(deskPending, "The calculator entry appears before the desk API responds");
   } finally { releaseDesk(); }
-  assert.ok(await entry.getByText("Recover the lost calculator",{exact:true}).evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+  assert.ok(await entry.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
   await audit("homepage entry");
   assert.ok(casePhotos.length > 0);
   assert.ok(casePhotos.every(url => !/(?:bottle|keys|earbuds|textbook|dent)-640\.jpg$/.test(url)));
   await page.route("**/api/practice/calculator", route =>
     route.fulfill({status:503,json:{error:"Temporarily unavailable"}}), {times:1});
-  await entry.click();
+  await page.locator('#desk-cases a[href="#lab/calculator"]').click();
   const retry = page.getByRole("button",{name:"Try again"});
   await retry.waitFor();
   assert.ok(await page.locator("#load-title").evaluate(el=>el===document.activeElement));
@@ -58,7 +60,7 @@ try {
   const calculatorHeading = page.getByRole("heading",{name:"The chipped calculator",level:1});
   await calculatorHeading.waitFor();
   assert.ok(await calculatorHeading.evaluate(el=>el===document.activeElement));
-  await page.getByRole("button",{name:"Claim this calculator"}).click();
+  await page.getByRole("button",{name:"This could be mine"}).click();
   assert.ok(await page.locator('.guided-claim input[name="answer"]').evaluate(el=>el===document.activeElement));
   const accessibility = await page.context().newCDPSession(page);
   const { nodes } = await accessibility.send("Accessibility.getFullAXTree");
@@ -68,9 +70,26 @@ try {
   await accessibility.detach();
   await page.locator(".back-library").click();
   await page.locator(".library-entry").first().waitFor();
-  assert.equal(await page.locator(".library-entry").count(),6);
+  assert.equal(await page.locator(".library-entry").count(),19);
   await audit("gallery");
-  for (const id of ids) {
+  const search = page.getByRole("searchbox",{name:"Search practice cases"});
+  await search.fill("library sketch");
+  assert.equal(await page.locator(".library-entry:visible").count(),1);
+  await page.getByLabel("Practice focus").selectOption("Confirming pickup");
+  await page.getByRole("button",{name:"Clear filters"}).press("Enter");
+  assert.equal(await page.locator(".library-entry:visible").count(),19);
+  assert.ok(await search.evaluate(el => el === document.activeElement));
+  let caseOrigin = origin;
+  for (const [index, id] of ids.entries()) {
+    // Each group gets a fresh desk; the human-facing rate limits stay active.
+    if (index >= 5 && (index - 5) % 5 === 0) {
+      const group = application({store:localStore()});
+      group.listen(0, "127.0.0.1");
+      await once(group, "listening");
+      extraServers.push(group);
+      caseOrigin = "http://127.0.0.1:" + group.address().port;
+      await page.goto(caseOrigin + "/#lab");
+    }
     await page.locator('.library-entry[href="#lab/'+id+'"]').click();
     await page.locator(".item-bench").waitFor();
     await audit(id);
@@ -83,18 +102,29 @@ try {
         keys: "New match after the finder filed",
         textbook: "You’re the owner",
       }[id];
-      assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), expectedHeading);
+      if (expectedHeading) assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), expectedHeading);
       await audit(id + " after second filing");
     }
-    await page.locator(".trial-hint summary").click();
+    if (id === "calculator") assert.ok(await page.locator(".guided-claim").isVisible(), "Returning to the case resumes the claim");
+    if (!(await page.locator(".trial-hint").evaluate(el=>el.open))) await page.locator(".trial-hint summary").click();
     const answer = await page.locator(".trial-hint p").innerText();
     await page.locator('.item-bench input[name="answer"]').fill(answer);
     await page.getByRole("button",{name:"Verify claim"}).click();
-    const code = await page.locator(".code").innerText();
-    await page.getByRole("heading",{name:"Now play the finder"}).waitFor();
+    let code = await page.locator(".code").innerText();
+    if (id === "timer") {
+      await page.getByRole("button",{name:"Advance practice clock by 31 minutes"}).click();
+      await page.getByRole("heading",{name:"Code expired"}).waitFor();
+      await page.getByRole("button",{name:"Get a fresh pickup code"}).click();
+      const renewed = await page.locator(".code").innerText();
+      assert.notEqual(renewed,code);
+      code = renewed;
+    }
+    await page.getByRole("heading",{name:"Ready for pickup"}).waitFor();
+    assert.equal(await page.getByRole("button",{name:"Confirm pickup"}).count(),0);
     if (id === "calculator") await audit("verified pickup");
-    await page.getByRole("button",{name:"Show code to the finder"}).click();
+    await page.getByRole("button",{name:"Show code and switch to finder"}).click();
     const finderCode = page.locator('.guided-claim input[name="code"]');
+    await page.getByRole("heading",{name:"You’re the finder"}).waitFor();
     assert.equal(await finderCode.inputValue(),code);
     assert.ok(await finderCode.evaluate(el=>el===document.activeElement));
     await page.getByRole("button",{name:"Confirm pickup"}).click();
@@ -103,7 +133,7 @@ try {
       await page.getByRole("link",{name:/Try the bottle/}).click();
       await page.getByRole("button",{name:/Apply reviewed dent/}).waitFor();
     }
-    await page.goto(origin + "/#lab/" + id);
+    await page.goto(caseOrigin + "/#lab/" + id);
     await page.reload();
     await page.getByText("Pickup completed. The code has expired.").waitFor();
     if (id === "textbook") {
@@ -113,6 +143,7 @@ try {
     }
     await page.locator(".back-library").click();
   }
+  await page.goto(origin + "/#lab");
   await page.setViewportSize({width:1440,height:900});
   await page.emulateMedia({forcedColors:"active"});
   await audit("desktop high contrast gallery");
@@ -136,5 +167,5 @@ try {
     }
   }
   assert.deepEqual(errors,[]);
-  console.log("All five new cases recovered and survived refresh; spent code rejected;",scans,"accessibility scans passed.");
-} finally { await browser.close(); await new Promise(resolve=>server.close(resolve)); }
+  console.log("All 17 individual cases recovered and survived refresh; spent code rejected;",scans,"accessibility scans passed.");
+} finally { await browser.close(); await Promise.all([server, ...extraServers].map(s => new Promise(resolve=>s.close(resolve)))); }

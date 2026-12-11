@@ -62,7 +62,7 @@ function reportRow(report, headingTag) {
     "</span></article>"
   );
 }
-function claimControls(match, demo, transfer = false) {
+function claimControls(match, demo, transfer = false, shownCode = "") {
   let action = "";
   if (match.state === "candidate" && match.canClaim)
     action =
@@ -80,7 +80,7 @@ function claimControls(match, demo, transfer = false) {
       '<p>Your single-use pickup code · valid for 30 minutes from issue</p><strong class="code">' +
       esc(match.code) +
       '</strong><button type="button" class="outline" data-copy-code>Copy pickup code</button>' +
-      (transfer ? '<button type="button" class="outline" data-transfer-code>Show code to the finder</button>' : "");
+      (transfer ? '<button type="button" class="outline" data-transfer-code>Show code and switch to finder</button>' : "");
   if (match.pickupExpired) {
     action += match.canClaim
       ? '<form data-action="renew" data-id="' +
@@ -108,7 +108,7 @@ function claimControls(match, demo, transfer = false) {
         : "Enter the owner’s pickup code") +
       '</label><div class="answer"><input id="p-' +
       esc(match.id) +
-      '" name="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required autocomplete="off"><button class="primary">Confirm pickup</button></div></form>';
+      '" name="code" value="' + esc(shownCode) + '" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required autocomplete="off"><button class="primary">Confirm pickup</button></div></form>';
   if (match.state === "review")
     action +=
       "<p>Bring additional identifying evidence to the campus desk for an in-person review. Online pickup is locked.</p>";
@@ -134,9 +134,21 @@ function inboxGuidance(match) {
   if (match.state === "verified" && !match.pickupExpired && !match.pickupLocked)
     return match.canClaim
       ? "Show your pickup code to the finder when you collect the item."
-      : "Ask the owner for their code when you hand over the item.";
+      : "At collection, ask for the owner’s code. Confirm pickup once you hand the item back.";
   if (match.state === "closed") return "A competing claim was verified. This match is closed.";
   return "";
+}
+
+function caseHistory(match) {
+  const events = [["Reports matched", match.created]];
+  if (["verified", "recovered"].includes(match.state)) events.push(["Owner verified the private detail", match.verifiedAt]);
+  if (match.state === "recovered") events.push(["Finder confirmed the return", match.returnedAt]);
+  if (match.state === "review") events.push(["Claim held for campus desk review"]);
+  if (match.state === "closed") events.push(["Closed after a competing claim was verified"]);
+  if (match.pickupLocked) events.push(["Pickup locked for desk review"]);
+  else if (match.pickupExpired) events.push(["Pickup code expired"]);
+  return '<details class="case-history"><summary>Case history</summary><ol>' + events.map(([label, at]) =>
+    '<li>' + label + (at ? ' <time datetime="' + new Date(at).toISOString() + '">' + date(at) + '</time>' : '') + '</li>').join("") + '</ol></details>';
 }
 
 function caseCard(match) {
@@ -155,12 +167,13 @@ function caseCard(match) {
     "</h2><p>Lost report: " +
     esc(match.lostTitle) + "</p><p>" +
     esc("Found at " + match.place + (match.foundWhen ? " · " + date(match.foundWhen) : "")) +
-    '</p><ul class="evidence" aria-label="Reasons for this match">' +
+    '</p><h3>Why these reports matched</h3><ul class="evidence" aria-label="Reasons for this match">' +
     match.reasons.map(reason => "<li>" + esc(reason) + "</li>").join("") +
     "</ul>" +
     (match.photoDetails?.length ? "<p>Matching reviewed photo details: " + esc(match.photoDetails.join(", ")) + "</p>" : "") +
     (guidance ? '<p class="inbox-guidance">' + esc(guidance) + "</p>" : "") +
-    claimControls(match, false) +
+    (match.pickupPlace && !match.pickupLocked ? "<p><strong>Finder’s pickup area</strong> · " + esc(match.pickupPlace) + "</p>" : "") +
+    claimControls(match, false) + caseHistory(match) +
     "</article>"
   );
 }
@@ -324,4 +337,4 @@ function heading(title, detail, button = "") {
   );
 }
 
-export { caseCard, claimControls, empty, esc, heading, icon, icons, practiceDesk, reportRow };
+export { caseCard, caseHistory, inboxGuidance, claimControls, empty, esc, heading, icon, icons, practiceDesk, reportRow };

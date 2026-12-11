@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/styles.css" />
     <link rel="modulepreload" href="/views.js" />
     <script type="module" src="/app.js"></script>
+    <script type="module" src="/guided-demo.js"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to workspace</a>
@@ -46,6 +47,10 @@
             <button data-report="found"><i data-icon="bag"></i>Report a found item<i data-icon="arrow"></i></button>
           </div>
           </header>
+          <div class="demo-entry" hidden>
+            <p>See how two campus reports lead to a verified return.</p>
+            <button type="button" class="primary" id="start-demo">Start demo</button>
+          </div>
           <section id="desk-cases" aria-label="Practice cases"></section>
           <dl class="stats" id="stats" aria-label="Recovery summary"></dl>
           <div class="section-head">
@@ -94,6 +99,34 @@
             </figure>
           </article>
     </template>
+    <dialog id="guided-demo" aria-labelledby="guided-demo-title">
+      <div class="modal-head">
+        <h2 id="guided-demo-title" tabindex="-1">Recover a lost calculator</h2>
+        <button type="button" class="iconbtn" data-demo-close>Close demo</button>
+      </div>
+      <div class="demo-content">
+        <div class="demo-stage" aria-hidden="true">
+          <img data-src="/cases/calculator-300.jpg" width="300" height="134" alt="">
+          <div class="demo-screen">
+            <span id="demo-role"></span>
+            <strong id="demo-record"></strong>
+            <span id="demo-target"></span>
+          </div>
+          <span class="demo-pointer"></span>
+        </div>
+        <div class="demo-caption" role="status" aria-atomic="true">
+          <p id="demo-step"></p>
+          <h3 id="demo-heading"></h3>
+          <p id="demo-description"></p>
+        </div>
+        <div class="demo-controls">
+          <button type="button" class="outline" data-demo-prev>Back</button>
+          <button type="button" class="outline" data-demo-play>Pause</button>
+          <button type="button" class="outline" data-demo-next>Next</button>
+          <a class="primary" href="#lab/calculator" data-demo-try>Try it yourself</a>
+        </div>
+      </div>
+    </dialog>
     <dialog id="report-dialog" aria-labelledby="report-title" aria-describedby="report-instructions">
       <div class="modal-head">
         <div>

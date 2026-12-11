@@ -464,6 +464,26 @@ try {
   assert.equal((await retried).postDataJSON().requestId,savedRequest);
   await retryingStudent.getByRole("article",{name:"Striped pencil pouch",exact:true}).waitFor();
   assert.equal(await retryingStudent.getByRole("article",{name:"Striped pencil pouch",exact:true}).count(),1);
+  const guided = await visit(320);
+  await guided.emulateMedia({ reducedMotion: "reduce" });
+  const entry = guided.getByRole("button", { name: "Start demo" });
+  const demo = guided.getByRole("dialog", { name: "Recover a lost calculator" });
+  const illustration = guided.locator(".demo-stage img");
+  assert.equal(await illustration.getAttribute("src"), null);
+  await entry.press("Enter");
+  assert.equal(await illustration.getAttribute("src"), "/cases/calculator-300.jpg");
+  await guided.clock.fastForward(7000);
+  await demo.getByRole("heading", { name: "Find a possible match" }).waitFor();
+  await audit(guided, "guided demo with reduced motion");
+  const nextStep = demo.getByRole("button", { name: "Next" });
+  for (let step = 0; step < 3; step++) await nextStep.press("Enter");
+  const tryCase = demo.getByRole("link", { name: "Try it yourself" });
+  await focusCheck(guided, tryCase, "The final step must focus the practice case link");
+  await guided.keyboard.press("Escape");
+  await focusCheck(guided, entry, "Closing the demo must return focus to Start demo");
+  await entry.press("Enter");
+  await tryCase.press("Enter");
+  await guided.getByRole("button", { name: "Claim this calculator" }).waitFor();
   console.log(JSON.stringify({ scans, findings, failures }, null, 2));
   assert.equal(
     findings.length + failures.length,

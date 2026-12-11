@@ -1,43 +1,87 @@
-# Foundry · The Lost & Found Detective
+# Foundry
 
-Foundry is a campus lost-and-found desk that helps an owner recognize an item and a finder return it to the right person. A photo of a black backpack might match several reports. Foundry shows which details the reports share, asks for a private clue, and records pickup only after the finder redeems the owner's single-use code.
+**A campus lost-and-found desk that explains why an item matched, verifies ownership privately, and records the return.**
 
-**[Try the two-backpack case](https://foundry-pearl-two.vercel.app/#lab)** · [Open the live desk](https://foundry-pearl-two.vercel.app/) · [Download the 20-second demo](https://github.com/darshitn/Foundry/raw/refs/heads/main/docs/demo/foundry.mp4) · [CI results](https://github.com/darshitn/Foundry/actions/workflows/test.yml)
+PromptWars × NIAT S-VYASA · The Lost & Found Detective
 
-[![Foundry demo preview. Two similar black backpacks sit side by side. Open the video to see a reviewed photo detail lead to a verified pickup.](docs/demo/preview.jpg)](docs/demo/foundry.mp4)
+[![Foundry tests](https://github.com/darshitn/Foundry/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/darshitn/Foundry/actions/workflows/test.yml)
 
-## Try a recovery in 90 seconds
+**[Try the calculator recovery](https://foundry-pearl-two.vercel.app/#lab/calculator)** · [Open Foundry](https://foundry-pearl-two.vercel.app/) · [Browse six practice cases](https://foundry-pearl-two.vercel.app/#lab) · [Watch the original demo](docs/demo/foundry.mp4)
 
-The **practice case** is private to your browser. It lets you play both roles using the same matching, verification, and pickup logic as the live desk.
+[![Two lookalike backpacks in Foundry’s original demo. Select to open the video.](docs/demo/preview.jpg)](docs/demo/foundry.mp4)
 
-1. Open the [practice case](https://foundry-pearl-two.vercel.app/#lab). Two similar bags appear in the shortlist. For bag A, try **black backpack**. A visible description leaves pickup locked.
-2. Answer **violet notebook**. Bag A is reserved, the competing match closes, and the owner receives an eight-digit pickup code.
-3. Enter that code in the finder's handoff field and select **Confirm pickup**. Refresh the page. The case still shows **Recovered**.
-4. Select **Replay with identical clues** and give the same answer. This time both bags fit the evidence. Foundry holds both claims for an in-person check.
+## Judge walkthrough
 
-## From report to return
+The practice cases use fictional reports and a private browser session. You can play both the owner and the finder using the same recovery rules that handle real reports.
 
-In the local build, **Practice cases** opens a six-item library at `/#lab`. Start with the calculator to complete a recovery. Try the bottle to see how a reviewed dent changes the match across campus locations, then run the two backpack trials to compare release and review. The keys case starts with an empty inbox, the earbuds exercise the claim-attempt limit, and the textbook lets you test a spent pickup code. Each case has its own private progress and restart control. The five new item photographs are synthetic. The bottle observation is pre-reviewed for this demonstration.
+| Try it live | What to do | What to look for |
+| --- | --- | --- |
+| **[1. Recover the calculator](https://foundry-pearl-two.vercel.app/#lab/calculator)** | Choose **Claim this calculator**, use the rehearsal clue to verify ownership, then show the code to the finder and confirm pickup. | The chipped cover explains the match. The hidden inscription verifies ownership. The handoff records the return. |
+| **[2. Match the bottle across campus](https://foundry-pearl-two.vercel.app/#lab/bottle)** | Apply the reviewed dent observation and compare the result before and after review. | Reports from different locations become a match when a distinctive visual detail is added. The demonstration uses a labeled, pre-reviewed observation. |
+| **[3. Compare two lookalike backpacks](https://foundry-pearl-two.vercel.app/#lab/backpacks)** | Try the original case, then **Replay with identical clues** and submit the owner’s same clue. | The original can release one bag. The replay holds both claims for in-person review and issues no pickup code. |
 
-### First-time judge rehearsal
+<details>
+<summary>Three more cases</summary>
 
-Give three people a fresh phone session at the homepage and say only “Try recovering an item.” Record the first action, time to find the demo, first hesitation, and whether they complete the return without help. Ask which evidence suggested a match and which evidence authorized pickup. The target is three people finding the demo within ten seconds, at least two completing pickup within ninety seconds, and all three explaining the evidence distinction. Repeat on the published URL before judging.
-
-Run `node qa/judge-rehearsal.mjs` for the automated rehearsal of calculator → bottle → backpacks on desktop and mobile. Set `FOUNDRY_TEST_ORIGIN` to the published URL to run the same practice-only checks on a deployment. The script uses fresh browser sessions and exercises the real practice service. Use the human rehearsal above to measure unaided comprehension.
-
-| Stage | What happens |
+| Case | What it exercises |
 | --- | --- |
-| **Report** | The owner and finder file independently with a description, campus area, and observation time. With a photo, Gemini suggests visible attributes that the reporter can correct. Foundry stores the reviewed details and discards the original image. |
-| **Match** | Each filing checks eligible opposite-type reports. The matcher combines category, time, location, and normalized text and photo details. For example, “rain brolly with a plaid sleeve” can match “folding umbrella with a tartan cover.” The inbox explains the shared evidence. |
-| **Notify** | An open desk checks for changes every 30 seconds. A new match with an identifying detail can alert the owner. A single-case notice opens and focuses the relevant card. Weaker leads remain available in the inbox. |
-| **Verify** | The finder chooses a question about contents, a marking, or an accessory. The server compares the owner's normalized answer with a salted scrypt digest. Three wrong answers or the same proof fitting multiple items sends the claim to review. |
-| **Recover** | The owner receives a code valid for 30 minutes. The finder confirms pickup in a transaction that records recovery for both parties. Concurrent claims cannot reserve the same item twice, and a spent code cannot be redeemed again. |
+| [Keys at the transit stop](https://foundry-pearl-two.vercel.app/#lab/keys) | Start with an empty inbox. File the finder’s report and see a match appear. |
+| [Wireless earbuds](https://foundry-pearl-two.vercel.app/#lab/earbuds) | Try a wrong private marking. Repeat until the claim reaches the attempt limit and goes to review. |
+| [Annotated textbook](https://foundry-pearl-two.vercel.app/#lab/textbook) | File the owner’s report after the finder’s. Complete the return and test a spent code. |
 
-For a live run, use two separate browser profiles and keep both open. A private session cookie identifies each participant. Clearing it loses that browser's access to its reports. The practice answers above belong only to the simulated case.
+</details>
+
+## How a real recovery works
+
+```mermaid
+flowchart LR
+    A["Owner files a lost report"] --> C["Compare eligible reports"]
+    B["Finder files a found report"] --> C
+    P["Optional photo<br/>Reporter reviews suggested details"] --> C
+    C --> D["Explain the match in the inbox"]
+    D --> E["Check the owner's private answer"]
+    E -->|One verified claim| F["Reserve item and issue pickup code"]
+    E -->|Ambiguous proof or attempts exhausted| G["Hold for desk review"]
+    F --> H["Finder confirms handoff"]
+    H --> I["Record return and consume code"]
+```
+
+**Report and match.** The owner and finder file independently. Foundry considers category, observation time, location, descriptions, and reviewed photo details. It explains the shared evidence in the inbox. An open desk checks for updates every 30 seconds and can notify the owner when a candidate has an identifying detail. Weaker leads remain available for review.
+
+**Verify and return.** The finder supplies a private question about the item. Foundry checks the answer against a salted scrypt digest. A verified claim reserves the item and gives the owner a code valid for 30 minutes. The finder enters that code at collection. The server records the return transactionally and rejects code reuse.
+
+**Google Gemini photo review.** Gemini suggests visible attributes such as color, material, and shape. The reporter can correct them before filing. Foundry saves the reviewed attributes and discards the original upload. When Gemini is unavailable or unconfigured, the UI labels the local color fallback.
+
+## Architecture
+
+| Layer | Responsibility | Source |
+| --- | --- | --- |
+| Browser | Report forms, case library, match explanations, focus management, and in-app notices | [public/](public/) |
+| HTTP | Session cookies, origin checks, bounded request parsing, caching, and asset allowlist | [Server](server.mjs) · [Request parsing](lib/request-body.mjs) · [Asset handling](lib/public-assets.mjs) |
+| Matching | Candidate windows, normalized descriptions, and evidence shared between reports | [Matching](lib/matching.mjs) |
+| Recovery | Ownership checks, ambiguous claims, reservations, and single-use pickup | [Recovery service](lib/recovery.mjs) · [Dashboard views](lib/dashboard-views.mjs) |
+| Photo review | Model transport, labeled fallback, quotas, and session-bound review receipts | [Vision](lib/vision.mjs) · [Photo reviews](lib/photo-reviews.mjs) |
+| Practice | Fictional reports, isolated cases, and replayable outcomes | [Practice service](lib/practice-library.mjs) |
+| Storage | Local JSON for development and PostgreSQL for Vercel | [Local store](lib/store.mjs) · [PostgreSQL adapter](lib/postgres.mjs) · [Schema](db/postgres.sql) |
+
+**Privacy and ownership boundaries.** The owner sees the pickup code. The finder submits it at handoff. Attempt limits apply to claims and pickup. A private browser cookie identifies each live participant, so use the same browser profile to follow a report. For a live two-person test, use two separate browser profiles.
+
+## Verified evidence
+
+| Area | What was checked |
+| --- | --- |
+| **Hosted workflow** | Calculator recovery, the bottle’s evidence-driven match, and both backpack outcomes passed on the Vercel URL at 390px and 1440px. |
+| **Continuous integration** | All five jobs passed for the six-case release. Coverage included backend tests on Node 22, 24, and 26, Chrome recovery checks, and PostgreSQL integration. [Verified run](https://github.com/darshitn/Foundry/actions/runs/48716030053) |
+| **Matching** | In the nine-query synthetic holdout, each of six present items ranked first and triggered one correct alert. The three absent items triggered no alerts. [Fixture and runner](qa/matching-holdout.mjs) |
+| **Security and consistency** | Separate PostgreSQL processes competed for one claim and one pickup. Each race produced one success. Tests also cover session-bound photo receipts and reject cross-origin writes. [Integration checks](qa/postgres.mjs) · [HTTP checks](test/http-audit.test.mjs) |
+| **Accessibility** | Browser checks cover keyboard recovery, focus after errors and updates, forced colors, and small viewports. Independent screen-reader and unaided first-time visitor testing remain open. [Browser checks](qa/browser.mjs) · [Mobile checks](qa/mobile.mjs) |
+| **Efficiency** | A local PostgreSQL benchmark with 10,000 reports in one category returned six eligible rows with the indexed candidate query. Conditional inbox reads use ETags to avoid sending unchanged results. [Database benchmark](qa/postgres.mjs) · [Dashboard benchmark](qa/dashboard-benchmark.mjs) |
+
+The matching figures describe synthetic fixtures. The database benchmark measures local query behavior. Campus-wide accuracy and venue-network performance have yet to be measured.
 
 ## Run locally
 
-Install **Node.js 22 or newer** and run these commands from a terminal. The local desk uses Node built-ins and starts without cloud credentials or a database installation.
+Use **Node.js 22 or newer**. The local server uses a JSON store and needs no database or model credentials to run the practice cases.
 
 ```sh
 git clone https://github.com/darshitn/Foundry.git
@@ -45,59 +89,32 @@ cd Foundry
 node server.mjs
 ```
 
-Open [localhost:8080](http://127.0.0.1:8080). Cases persist in the ignored file `.data/cases.json`. With no model credentials, photo review uses a labeled local color estimate. To enable Gemini locally, set `GEMINI_API_KEY` in the server environment before starting Node.
+Open [localhost:8080](http://127.0.0.1:8080/#desk). Practice data and live test reports are kept in the ignored `.data/cases.json` file by default.
 
-## Deploy on Vercel with PostgreSQL
+## Test and review
 
-1. Create a PostgreSQL database or Neon branch. Run [db/postgres.sql](db/postgres.sql) as the schema owner to create the table and indexes. Give the app's runtime role schema usage and permission to select, insert, and update rows in `foundry_records`.
-2. Import this repo into Vercel with the repository root as the project directory. The checked-in [Vercel configuration](vercel.json) routes requests to the [Node handler](api/index.mjs).
-3. Add the server-side environment variables below to the environment you intend to deploy. Use a separate database branch for preview traffic.
-4. Deploy, or redeploy after changing variables. Open `/api/desk` in a fresh browser session and confirm it returns a JSON dashboard. Then try the practice case to check database writes and pickup.
-
-| Variable | Used for |
+| Purpose | Command |
 | --- | --- |
-| `DATABASE_URL` | Required on Vercel. Supply the TLS-enabled pooled PostgreSQL connection string for the runtime role. |
-| `GEMINI_API_KEY` | Enables server-side Gemini photo analysis. A provider failure falls back to labeled local color analysis. |
-| `GEMINI_MODEL` | Optional model override. |
+| Backend regressions | `node --test` |
+| Matching holdout | `node qa/matching-holdout.mjs` |
+| Browser recovery and accessibility | `pnpm run test:browser` |
+| Five additional item flows | `node qa/practice-library.mjs` |
+| Complete judge route on mobile and desktop | `node qa/judge-rehearsal.mjs` |
+| Layout stress test | `node qa/layout.mjs` |
+| PostgreSQL locking, isolation, and persistence | `node qa/postgres.mjs` |
 
-## Evidence and reproducibility
+Install the browser and database test dependencies with `pnpm install --frozen-lockfile` using **pnpm 10**. Browser tests use Microsoft Edge on Windows by default. Set `BROWSER_PATH` to an installed Chrome or Chromium executable when needed. For the PostgreSQL check, set `FOUNDRY_TEST_DATABASE_URL` to a disposable loopback database with database creation privileges. The harness creates and removes its own test database.
 
-| Check | Observed result |
+To rehearse on a deployment, set `FOUNDRY_TEST_ORIGIN` to its URL and run the judge rehearsal. It creates fresh practice sessions. For a human check, ask a first-time visitor to recover the calculator without coaching, then ask which detail suggested a match and who confirmed the return.
+
+## Deploy on Vercel
+
+1. Create a PostgreSQL database or Neon branch. Apply [the schema](db/postgres.sql) with the schema owner. Give the runtime role schema usage and select, insert, and update access to `foundry_records`.
+2. Import the repository into Vercel from its root. The configuration routes requests through the Node entry point and packages the public assets. [Vercel config](vercel.json) · [Entry point](api/index.mjs)
+3. Set server-side environment variables. Use a separate database branch for preview traffic. Deploy and check `/api/desk`, then run the practice walkthrough against the resulting URL.
+
+| Variable | Purpose |
 | --- | --- |
-| **Hosted recovery** | In two independent sessions, a reviewed photo detail produced a match across campus areas. A wrong answer kept pickup locked. The correct answer enabled one pickup. In a separate production check, a recovered practice case survived a redeploy and rejected its spent code. |
-| **Matching** | Six genuine items in the nine-query synthetic regression set ranked first and triggered exactly one correct alert each. All three absent items stayed quiet. These fixtures measure regression behavior. Real-world accuracy remains unmeasured. |
-| **Security and concurrency** | Against PostgreSQL 17, two independent processes competed for one reservation and then one pickup. Exactly one operation succeeded each time. Tests also cover rejected cross-origin writes, malformed UTF-8, request limits, and session-bound photo receipts. |
-| **Efficiency** | In a local 10,000-report category, the indexed query returned six eligible rows. Across 30 filings, local p95 fell from 42.51 ms to 3.47 ms. This measures the local database workflow, excluding hosted network latency. |
-| **Accessibility** | The local Edge suite passed 19 axe scans with zero findings. It checks keyboard recovery, report errors in the browser accessibility tree, light and dark forced colors, and a 320px handoff with increased text spacing. Clipboard tests cover success and denied access using an isolated clipboard. Screen-reader speech and physical-device usability remain unverified. |
-| **Regression suite** | 37 backend tests passed. CI exercises Node 22, 24, and 26, a Chrome recovery flow, and PostgreSQL concurrency. [Verified run](https://github.com/darshitn/Foundry/actions/runs/48526229819) |
-
-Run the backend tests and matching fixtures from the repository root:
-
-```sh
-node --test
-node qa/matching-holdout.mjs
-```
-
-For browser checks, install **pnpm 10** and use an installed Microsoft Edge on Windows, or set `BROWSER_PATH` to a compatible Chrome or Chromium executable.
-
-```sh
-pnpm install --frozen-lockfile
-pnpm run test:browser
-```
-
-For layout checks, run `node qa/layout.mjs`. It exercises empty, single-report, long-title, and 1,000-report lists from 320px to 1440px. Use `node qa/layout.mjs --inspect` to switch between those fixtures in a local browser.
-
-For database checks, set `FOUNDRY_TEST_DATABASE_URL` to a **disposable, loopback-only PostgreSQL server** with database creation privileges. Run `node qa/postgres.mjs` after installing dependencies. The harness creates and removes its own test database. For standalone performance measurements, run `node qa/matching-benchmark.mjs` or `node qa/dashboard-benchmark.mjs`.
-
-## Where to read the code
-
-| Component | Source |
-| --- | --- |
-| Browser navigation, form events, notifications, and accessible case markup | [app.js](public/app.js) · [views.js](public/views.js) |
-| HTTP routes, session cookies, origin checks, and bounded JSON intake | [server.mjs](server.mjs) · [request-body.mjs](lib/request-body.mjs) · [public-assets.mjs](lib/public-assets.mjs) |
-| Candidate eligibility, shared photo evidence, and match reasons | [matching.mjs](lib/matching.mjs) |
-| Claim verification, ambiguous evidence, reservations, and redemption | [recovery.mjs](lib/recovery.mjs) |
-| Public dashboard fields and role-specific pickup code visibility | [dashboard-views.mjs](lib/dashboard-views.mjs) |
-| Report validation and public input errors | [validation.mjs](lib/validation.mjs) |
-| Photo analysis, quota reservations, and session-bound review receipts | [vision.mjs](lib/vision.mjs) · [photo-reviews.mjs](lib/photo-reviews.mjs) |
-| Durable storage and atomic transactions | [postgres.mjs](lib/postgres.mjs) · [store.mjs](lib/store.mjs) |
+| `DATABASE_URL` | Required on Vercel. TLS-enabled pooled PostgreSQL connection string for the runtime role. |
+| `GEMINI_API_KEY` | Optional. Enables server-side Gemini image analysis. |
+| `GEMINI_MODEL` | Optional. Overrides the default Gemini model. |

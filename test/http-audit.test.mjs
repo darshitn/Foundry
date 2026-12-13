@@ -77,3 +77,11 @@ test("public assets preserve HEAD and conditional GET while keeping server files
   assert.equal((await fetch(root + "/server.mjs")).status, 404);
   assert.equal((await fetch(url, { method: "POST" })).status, 404);
 });
+
+test("public activity cannot replace the private desk cookie during startup", async t => {
+  const { root } = await openDesk(t);
+  const response = await fetch(root + "/api/activity");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("set-cookie"), null);
+  assert.equal((await response.json()).open, 0);
+});

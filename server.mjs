@@ -213,6 +213,7 @@ export function requestHandler({
         return json({ status: "ok" });
       if (await serveStatic(req, res, p)) return;
       if (!p.startsWith("/api/")) throw new Problem(404, "Page not found.");
+      if (req.method === "GET" && p === "/api/activity") return json(await desk.campusActivity());
       const token = req.headers.cookie?.match(/(?:^|;\s*)foundry=((?:v2\.)?[a-f0-9]{64})(?:;|$)/)?.[1];
       if (!token && req.method !== "GET") throw new Problem(401, "Open the desk before submitting.");
       function setCookie(value) {
@@ -222,7 +223,6 @@ export function requestHandler({
       const session = await access.open(token,req.method === "GET");
       if (session.cookie) setCookie(session.cookie);
       const user = session.user;
-      if (req.method === "GET" && p === "/api/activity") return json(await desk.campusActivity());
       if (req.method === "GET" && p === "/api/desk")
         return await sendDashboard(req, res, url, user);
       const trial = /^\/api\/practice\/([a-z]+)(?:\/(open|reset|advance|verify|renew|redeem))?$/.exec(p);

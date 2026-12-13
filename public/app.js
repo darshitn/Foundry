@@ -1,74 +1,55 @@
+import { createApi, uncertainResponse } from "./api.js";
+import { clearStaffAccess, mountStaff, staffPage } from "./staff.js";
+import { personalDesk, refreshCampus } from "./activity.js";
+import { renderGuidedDemo, updateTourInput } from "./guided-demo.js";
+import { backpackChallenge, caseCard, empty, esc, heading, icon, icons, pairedDesk, practiceDesk, reportRow } from "./views.js";
+import { caseCatalog, caseGallery, itemDesk, otherCases } from "./case-library.js";
+
 const $ = (sel) => document.querySelector(sel);
-const esc = (value) =>
-  String(value ?? "").replace(
-    /[&<>"']/g,
-    (ch) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        ch
-      ],
-  );
-const glyphs = {
-  desk: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
-  folder: '<path d="M3 7V5h7l2 3h9v11H3z"/>',
-  match: '<circle cx="9" cy="9" r="5"/><path d="m13 13 6 6M17 4h4v4"/>',
-  flask: '<path d="M9 3h6m-5 0v6L4 19q-1 2 2 2h12q3 0 2-2l-6-10V3M7 15h10"/>',
-  campus: '<path d="m2 9 10-6 10 6H2zm3 11h14M7 11v6m5-6v6m5-6v6"/>',
-  panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
-  plus: '<path d="M12 5v14m-7-7h14"/>',
-  arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
-  bag: '<rect x="5" y="8" width="14" height="13" rx="3"/><path d="M9 8V6a3 3 0 0 1 6 0v2m-7 7h8"/>',
-  check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
-  file: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/>',
-};
-function icons() {
-  for (const element of document.querySelectorAll("i[data-icon]:empty"))
-    element.innerHTML =
-      '<svg aria-hidden="true" viewBox="0 0 24 24">' +
-      (glyphs[element.dataset.icon] ?? glyphs.file) +
-      "</svg>";
-}
-const icon = (name) => '<i aria-hidden="true" data-icon="' + name + '"></i>';
 const titles = {
   desk: "Recovery desk",
+  tour: "Guided demo",
   reports: "My reports",
   matches: "Match inbox",
-  lab: "Practice case",
+  lab: "Practice cases",
+  pair: "Two-person pickup",
+  staff: "Campus desk review",
 };
-const view = () =>
-  Object.hasOwn(titles, location.hash.slice(1))
-    ? location.hash.slice(1)
-    : "desk";
-const caseDate = new Intl.DateTimeFormat("en-IN", { month: "short", day: "numeric" });
-const date = (value) => caseDate.format(new Date(value));
+const view = () => {
+  const page = location.hash.slice(1).split("/")[0];
+  return Object.hasOwn(titles, page) ? page : "desk";
+};
+const selectedCase = () => location.hash.slice(1).split("/")[1] || "";
 let state,
   liveState,
   loadingVersion = 0;
 const form = $("#report-form"),
   dialog = $("#report-dialog");
-const dashboardTags = new WeakMap();
-async function api(url, data, previous) {
-  const tag = previous && dashboardTags.get(previous);
-  const res = await fetch(
-    "/api/" + url,
-    data === undefined
-      ? { cache: "no-store", headers: tag ? { "If-None-Match": tag } : {} }
-      : {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(data),
-        },
-  );
-  if (tag && res.status === 304) return previous;
-  const result = await res.json();
-  if (!res.ok)
-    throw Object.assign(
-      new Error(result.error ?? "Request failed. Try again."),
-      { status: res.status },
-    );
-  const nextTag = res.headers.get("ETag");
-  if (nextTag) dashboardTags.set(result, nextTag);
-  return result;
+const pageSize = 40;
+const listPages = { reports: 0, matches: 0 };
+function listPage(kind, records, row, fallback) {
+  if (!records.length) return fallback;
+  const total = state.totals?.[kind] ?? records.length;
+  const last = Math.ceil(total / pageSize) - 1;
+  const page = listPages[kind] = Math.min(listPages[kind], last);
+  const start = page * pageSize;
+  return (state.page ? records : records.slice(start, start + pageSize)).map(row).join("") +
+    (last ? `<nav class="list-pages" aria-label="List pages">
+      <button type="button" class="outline" data-list-page="${page - 1}" ${page === 0 ? "disabled" : ""}>Previous page</button>
+      <span tabindex="-1">${start + 1}–${Math.min(start + pageSize, total)} of ${total}</span>
+      <button type="button" class="outline" data-list-page="${page + 1}" ${page === last ? "disabled" : ""}>Next page</button>
+    </nav>` : "");
 }
+document.addEventListener("change", (event) => {
+  if (!event.target.matches(".photo-pins input")) return;
+  for (const detail of document.querySelectorAll("[data-inspection]"))
+    detail.hidden = detail.dataset.inspection !== event.target.value;
+});
+const api = createApi(() => {
+  const page = view();
+  const kind = page === "matches" ? "matches" : "reports";
+  return kind + ":" + (page === kind ? listPages[kind] : 0);
+});
 function say(message) {
   $("#notice").textContent = message;
   $("#notice-link").hidden = true;
@@ -85,7 +66,13 @@ function announceMatches(before, after) {
       : arrivals.length + " new matches in your inbox.");
   }
   for (const match of after) {
-    if (previous.get(match.id) === match.state) continue;
+    if (previous.get(match.id) === match.state) {
+      if (match.planRevision != null && before.find(item=>item.id===match.id)?.planRevision !== match.planRevision) {
+        notices.push("Pickup plan updated for " + match.title + ".");
+        cases.push(match);
+      }
+      continue;
+    }
     if (match.canRedeem && match.state === "verified") {
       notices.push("Ready for pickup: " + match.title + ".");
     } else if (match.canClaim && match.state === "recovered") {
@@ -101,161 +88,26 @@ function announceMatches(before, after) {
   link.dataset.caseId = target?.id ?? "";
   link.hidden = false;
 }
-function empty(title, detail, type = "folder") {
-  return (
-    '<div class="empty"><span class="square">' +
-    icon(type) +
-    "</span><div><strong>" +
-    esc(title) +
-    "</strong><p>" +
-    esc(detail) +
-    "</p></div></div>"
-  );
-}
-function reportRow(r) {
-  const headingTag = view() === "desk" ? "h3" : "h2";
-  return (
-    '<article class="row"><span class="square">' +
-    icon(r.category === "Bag" ? "bag" : "file") +
-    '</span><div><span class="ref">' +
-    esc(r.kind.toUpperCase() + " / " + r.ref) +
-    "</span><" +
-    headingTag +
-    ">" +
-    esc(r.title) +
-    "</" +
-    headingTag +
-    "><p>" +
-    esc(r.place + " · " + date(r.when) + " · " + r.imageStatus) +
-    "</p>" +
-    (r.attributes?.length
-      ? "<p>Visual details: " + esc(r.attributes.join(", ")) + "</p>"
-      : "") +
-    '</div><span class="pill">' +
-    esc(r.state) +
-    "</span></article>"
-  );
-}
-function caseCard(m) {
-  let action = "";
-  if (m.state === "candidate" && m.canClaim)
-    action =
-      '<form data-action="verify" data-id="' +
-      esc(m.id) +
-      '"><label for="a-' +
-      esc(m.id) +
-      '">' +
-      esc(m.question) +
-      '</label><div class="answer"><input id="a-' +
-      esc(m.id) +
-      '" name="answer" required maxlength="100" autocomplete="off" placeholder="Enter your private answer"><button class="primary">Verify claim</button></div></form>';
-  if (m.state === "verified" && m.code)
-    action +=
-      '<p>Your single-use pickup code · valid for 30 minutes from issue</p><strong class="code">' +
-      esc(m.code) +
-      "</strong>";
-  if (m.pickupExpired) {
-    action += m.canClaim
-      ? '<form data-action="renew" data-id="' +
-        esc(m.id) +
-        '"><p>Your pickup code expired.</p><button class="outline">Get a fresh pickup code</button></form>'
-      : "<p>The pickup code expired. Ask the owner to generate a fresh code.</p>";
-  }
-  if (m.pickupLocked)
-    action +=
-      "<p>Pickup locked after five incorrect codes. Bring the item and identifying evidence to the campus desk.</p>";
-  if (
-    m.state === "verified" &&
-    !m.pickupExpired &&
-    !m.pickupLocked &&
-    m.canRedeem
-  )
-    action +=
-      '<form data-action="redeem" data-id="' +
-      esc(m.id) +
-      '"><label for="p-' +
-      esc(m.id) +
-      '">' +
-      (state.demo
-        ? "Practice the finder’s handoff"
-        : "Enter the owner’s pickup code") +
-      '</label><div class="answer"><input id="p-' +
-      esc(m.id) +
-      '" name="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required autocomplete="off"><button class="primary">Confirm pickup</button></div></form>';
-  if (m.state === "review")
-    action +=
-      "<p>Bring additional identifying evidence to the campus desk for an in-person review. Online pickup is locked.</p>";
-  if (m.state === "recovered")
-    action += "<p>Pickup completed. The code has expired.</p>";
-  return (
-    '<article class="case" aria-labelledby="case-' +
-    esc(m.id) +
-    '"><div class="case-top"><span class="ref">MATCH / ' +
-    esc(m.ref) +
-    '</span><span class="pill">' +
-    esc(m.state === "candidate" && !m.hasIdentifyingDetail ? "Possible lead" : m.state) +
-    '</span></div><h2 tabindex="-1" id="case-' +
-    esc(m.id) +
-    '">' +
-    esc(m.title) +
-    "</h2><p>" +
-    esc(m.lostTitle) + "</p><p>" +
-    esc("Found at " + m.place + (m.foundWhen ? " · " + date(m.foundWhen) : "")) +
-    "</p><p>" +
-    esc(m.reasons.join(" · ")) +
-    "</p>" +
-    (m.photoDetails?.length ? "<p>Matching reviewed photo details: " + esc(m.photoDetails.join(", ")) + "</p>" : "") +
-    action +
-    "</article>"
-  );
-}
-function practiceNote() {
-  const note = (title, body) =>
-    '<details class="instructions" open><summary>' + title + '</summary><p>' + body + '</p></details>';
-  if (state.matches.some((m) => m.state === "recovered"))
-    return note("Pickup complete", "The verified bag was returned. Its pickup code has been used and the competing claim is closed. Replay with identical clues to see when the desk holds both bags.");
-  const verified = state.matches.find((m) => m.state === "verified");
-  if (verified) {
-    if (verified.pickupLocked) return note("Pickup locked", "The pickup attempt limit was reached. Restart the practice case to try again.");
-    if (verified.pickupExpired) return note("Code expired", "Generate a fresh code on the verified bag to continue the handoff.");
-    return note("Ready for pickup", "You verified ownership. Now act as the finder and enter the eight-digit code on the verified bag to record the handoff.");
-  }
-  if (state.sharedClue && state.matches.every((m) => m.state === "review") && state.matches.length)
-    return note("Both claims held", "Neither bag has a pickup code. The desk requires further evidence in person. Restart the original case to try the single-owner handoff.");
-  if (state.matches.some((m) => m.state === "review"))
-    return note("Claim under review", "Claims marked for review require an in-person check. Restart the original case to try again.");
-  return note("Owner’s case note",
-    "You lost a black backpack outside the library. You remember a <strong>violet notebook</strong> in its front pocket. " +
-    (state.sharedClue
-      ? "In this replay both bags contain one. Submit the clue and check whether either bag is released."
-      : "Try a generic clue, then use the detail you remember to claim bag A."));
-}
-function heading(title, detail, button = "") {
-  return (
-    '<div class="heading"><div><h1 tabindex="-1">' +
-    esc(title) +
-    "</h1><p>" +
-    esc(detail) +
-    "</p></div>" +
-    button +
-    "</div>"
-  );
-}
 function alertCandidate(match) {
   return match.canClaim && match.state === "candidate" && match.hasIdentifyingDetail;
 }
-function updateInbox(matches) {
-  const count = matches.filter(alertCandidate).length;
+function updateInbox(desk) {
+  const count = desk.totals?.alerts ?? desk.matches.filter(alertCandidate).length;
   $("#nav-count").textContent = count || "";
   $('[data-nav="matches"]').setAttribute("aria-label",
     count ? `Match inbox, ${count} potential ${count === 1 ? "match" : "matches"}` : "Match inbox");
   return count;
 }
 function showPage(page) {
-  $("#crumb").textContent = titles[page];
+  if (page !== "staff" || selectedCase()) clearStaffAccess();
   document.title = titles[page] + " · Foundry";
   for (const link of document.querySelectorAll("[data-nav]")) {
-    if (link.dataset.nav === page) link.setAttribute("aria-current", "page");
+    const destination = link.dataset.nav;
+    const guided = page === "tour" && destination !== "lab";
+    const tourTab = ["matches", "pickup"].includes(selectedCase()) ? "matches"
+      : selectedCase() === "reports" ? "reports" : "desk";
+    link.href = guided ? "#tour/" + destination : "#" + destination;
+    if (destination === (guided ? tourTab : page)) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   $("#desk-view").hidden = page !== "desk";
@@ -265,131 +117,284 @@ function render() {
   const page = view();
   const real = liveState ?? state;
   showPage(page);
-  const candidates = updateInbox(real.matches);
+  const gallery = $("#desk-cases");
+  if (page === "desk") gallery.querySelector(".load-recovery")?.remove();
+  if (page === "desk" && !gallery.querySelector(".case-library")) gallery.innerHTML = caseGallery(true);
+  if (page !== "desk" && gallery.firstChild) gallery.replaceChildren();
+  const candidates = updateInbox(real);
   const newReport =
     '<button class="primary" data-report="lost">' +
     icon("plus") +
     "New report</button>";
-  if (page === "desk") {
-    const stats = [
-      [
-        "Open reports",
-        real.reports.filter((r) => r.state === "open").length,
-        "folder",
-      ],
-      ["Potential matches", candidates, "match"],
-      [
-        "Recovered items",
-        real.matches.filter((m) => m.state === "recovered").length,
-        "check",
-      ],
-    ];
-    $("#stats").innerHTML = stats
-      .map(
-        ([name, n, i]) =>
-          '<div class="stat"><dt>' + icon(i) +
-          name +
-          "</dt><dd>" +
-          n +
-          "</dd></div>",
-      )
-      .join("");
-    $("#recent").innerHTML =
-      real.reports.slice(0, 3).map(reportRow).join("") ||
-      empty(
-        "Your casebook is empty",
-        "File a lost or found report to start tracking an item.",
-      );
+  if (page === "tour") {
+    renderGuidedDemo($("#other-view"), state, selectedCase());
+    $("#nav-count").textContent = state.matches[0]?.state === "candidate" ? "1" : "";
+    $('[data-nav="matches"]').setAttribute("aria-label", "Match inbox");
+  } else if (page === "desk") {
+    if (real.reports.length && $("#activity-board").previousElementSibling !== $(".intake-head"))
+      $(".intake-head").after($("#activity-board"));
+    personalDesk(real, candidates);
   } else if (page === "reports") {
     $("#other-view").innerHTML =
       heading(
         titles[page],
-        "Lost and found reports filed from this browser.",
+        "Use a recovery key to keep access if you change browsers.",
         newReport,
       ) +
-      (state.reports.map(reportRow).join("") ||
+      '<button class="outline access-open" type="button">Manage report access</button>' +
+      listPage("reports", state.reports, report => reportRow(report, "h2"),
         empty("No reports yet", "File a report to open a case."));
   } else if (page === "matches") {
     $("#other-view").innerHTML =
       heading(
         titles[page],
-        "Shared item details trigger match alerts. Possible leads are also listed for review.",
+        "Check possible matches here. Only a verified claim can unlock pickup.",
       ) +
-      (state.matches.map(caseCard).join("") ||
+      (!state.reports.length ? '<a class="outline inbox-start" href="#desk">Go to Recovery desk to file a report</a>' : "") +
+      listPage("matches", state.matches, caseCard,
         empty(
           "No matches yet",
           "New reports are checked automatically. Possible matches will appear here.",
           "match",
         ));
+  } else if (page === "staff") {
+    $("#other-view").innerHTML = staffPage();
+    void mountStaff($("#other-view"), api);
+  } else if (page === "pair") {
+    $("#other-view").innerHTML = pairedDesk(state?.role ? state : null);
+  } else if (!Object.hasOwn(caseCatalog, selectedCase())) {
+    $("#other-view").innerHTML = caseGallery();
+  } else if (selectedCase() !== "backpacks") {
+    $("#other-view").innerHTML = itemDesk(state) + otherCases(selectedCase());
+  } else if (location.hash === "#lab/backpacks/challenge") {
+    $("#other-view").innerHTML = backpackChallenge(state, recordBackpackOutcome(state));
   } else {
-    $("#other-view").innerHTML =
-      heading(
-        "The lookalike backpacks",
-        "Practice case 001 · A private simulation for this browser.",
-      ) +
-      practiceNote() +
-      state.matches.map(caseCard).join("") +
-      '<div class="replay-actions"><button class="outline" data-replay="shared">Replay with identical clues</button><button class="outline" data-replay="original">Restart original case</button></div>';
+    const practiceResults = recordBackpackOutcome(state);
+    $("#other-view").innerHTML = '<a class="back-library" href="#lab">← All practice cases</a>' + practiceDesk(state, practiceResults) + otherCases("backpacks");
+    $("#backpack-inspection").append($("#backpack-photograph").content.cloneNode(true));
   }
   icons();
 }
 let pendingFirstDesk;
+const backpackHistory = new Map();
+
+function recordBackpackOutcome(desk) {
+  const report = desk.reports.find(item => item.kind === "lost");
+  if (!desk.demo || !report) return new Set();
+  const key = "foundry-backpack-results:" + report.id;
+  if (!backpackHistory.has(key)) {
+    let stored = [];
+    try { stored = (sessionStorage.getItem(key) ?? "").split(","); }
+    catch { /* Comparison still works without browser storage. */ }
+    backpackHistory.set(key, new Set(stored.filter(result => result === "returned" || result === "held")));
+  }
+  const results = backpackHistory.get(key);
+  const previousCount = results.size;
+  if (desk.matches.length === 2) {
+    if (!desk.sharedClue && desk.matches.some(match => match.state === "recovered"))
+      results.add("returned");
+    if (desk.sharedClue && desk.matches.every(match => match.state === "review") &&
+        desk.matches.some(match => match.attempts < 3))
+      results.add("held");
+  }
+  if (results.size !== previousCount) {
+    // Persist only outcome labels in this tab, tied to the server's practice report.
+    try { sessionStorage.setItem(key, [...results].join(",")); }
+    catch { /* The in-memory comparison remains available. */ }
+  }
+  return results;
+}
 function readLiveDesk() {
   if (liveState) return api("desk", undefined, liveState);
   // The first response establishes the browser session. Share it with an early form open.
   return pendingFirstDesk ??= api("desk").finally(() => { pendingFirstDesk = undefined; });
 }
-async function load({ silent = false } = {}) {
+async function openPractice(id) {
+  const path = "practice/" + id;
+  const run = await api(path);
+  return run.opened ? run : api(path + "/open", {});
+}
+
+async function readBackpacks() {
+  const previous = state?.demo && !state.caseId ? state : undefined;
+  const desk = await api("desk?demo=1", undefined, previous);
+  if (desk.matches.length) return desk;
+  await api("demo", {});
+  return api("desk?demo=1");
+}
+
+async function pageSnapshot(page, id, real) {
+  if (page === "tour") return openPractice("tour");
+  if (page === "pair" && id) {
+    const path = "rooms/" + encodeURIComponent(id);
+    return location.hash.endsWith("/join") ? api(path + "/join", {}) : api(path);
+  }
+  if (page !== "lab") return real;
+  if (id === "backpacks") return readBackpacks();
+  return Object.hasOwn(caseCatalog,id) ? openPractice(id) : real;
+}
+
+function editingClaim() {
+  if (document.activeElement?.closest(".case form")) return true;
+  return [...document.querySelectorAll(".case input")].some(input => input.value.length > 0);
+}
+
+const inboxPage = desk => desk.page?.kind === "matches" ? desk.page.number : 0;
+function announceRefresh(page, real, next) {
+  if (liveState && inboxPage(liveState) === inboxPage(real))
+    announceMatches(liveState.matches, real.matches);
+  if (page !== "pair" || !state?.role || state.role !== next.role) return;
+  const status = next.matches[0]?.state;
+  if (state.matches[0]?.state === status) return;
+  if (status === "verified") say("Ownership verified. The finder can now accept the owner’s code.");
+  if (status === "recovered") say("Pickup confirmed. The calculator was returned.");
+}
+
+function refreshSnapshot(page, next, real, silent) {
+  if (silent) announceRefresh(page, real, next);
+  if (real.page) listPages[real.page.kind] = real.page.number;
+  const liveChanged = real !== liveState;
+  liveState = real;
+  if (silent && editingClaim()) {
+    updateInbox(real);
+    return;
+  }
+  // Practice endpoints have no ETag. Avoid replacing active controls on an unchanged poll.
+  if (silent && !liveChanged && (next === state ||
+      (next !== real && JSON.stringify(next) === JSON.stringify(state)))) return;
+  state = next;
+  render();
+}
+
+let pendingNavigation;
+async function load({ silent = false, navigation = false } = {}) {
   const current = ++loadingVersion,
     page = view();
   try {
-    const real = page === "lab" && liveState && !silent
-      ? liveState
-      : await readLiveDesk();
-    if (current !== loadingVersion) return;
-    let next = real;
-    if (page === "lab") {
-      next = await api("desk?demo=1", undefined, state?.demo ? state : undefined);
-      if (!next.matches.length) {
-        await api("demo", {});
-        next = await api("desk?demo=1");
-      }
-    }
+    const practice = page === "tour" || page === "pair" || (page === "lab" && !silent);
+    const real = practice && liveState ? liveState : await readLiveDesk();
     if (current !== loadingVersion || page !== view()) return;
-    const changed = next !== state || real !== liveState;
-    if (silent && liveState) announceMatches(liveState.matches, real.matches);
-    liveState = real;
-    if (
-      silent &&
-      (document.activeElement?.closest(".case form") ||
-        [...document.querySelectorAll(".case input")].some(
-          (input) => input.value.length > 0,
-        ))
-    ) {
-      updateInbox(real.matches);
-      return;
-    }
-    state = next;
-    if (changed || !silent) render();
+    const id = selectedCase();
+    const next = await pageSnapshot(page, id, real);
+    if (current !== loadingVersion || page !== view()) return;
+    if (page === "pair" && id && location.hash.endsWith("/join"))
+      history.replaceState(null, "", "#pair/" + id);
+    refreshSnapshot(page, next, real, silent);
+    // Campus activity can change even when this visitor’s desk returns 304.
+    if (page === "desk") refreshCampus(api);
   } catch (e) {
-    if (current === loadingVersion) say(e.message);
+    if (current !== loadingVersion || silent) return;
+    if (navigation) {
+      const name = page === "lab" ? "Practice cases" : titles[page];
+      const panel = page === "desk" ? $("#desk-cases") : $("#other-view");
+      panel.querySelector(".load-recovery")?.remove();
+      const recovery = `<section class="load-recovery" aria-labelledby="load-title">
+        <h2 id="load-title" tabindex="-1">Couldn’t load ${esc(name.toLowerCase())}</h2>
+        <p>Check your connection and try again.</p>
+        <button type="button" class="primary" data-retry-view>Try again</button>
+        ${page === "lab" && selectedCase() ? '<a href="#lab">All practice cases</a>' : ""}
+      </section>`;
+      if (page === "desk") panel.insertAdjacentHTML("afterbegin", recovery);
+      else panel.innerHTML = recovery;
+      $("#load-title").focus();
+    } else say(e.name === "TimeoutError" ? "The desk took too long to respond. Try again." : e.message);
   }
 }
+const accessDialog = $("#access-dialog");
+const accessMessage = $("#access-message");
+$("#access-close").onclick = () => accessDialog.close();
+accessDialog.addEventListener("close", () => {
+  $("#key-value").value = "";
+  $("#restore-access").reset();
+  $("#issued-key").hidden = true;
+  $("#make-key").hidden = false;
+  accessMessage.textContent = "";
+});
+async function accessAction(button, work) {
+  button.disabled = true;
+  accessMessage.textContent = "Please wait…";
+  try { await work(); }
+  catch (error) { accessMessage.textContent = error.message; }
+  finally { button.disabled = false; }
+}
+$("#make-key").onclick = () => accessAction($("#make-key"),async () => {
+  const result = await api("access/key",{});
+  if (!accessDialog.open) return;
+  $("#key-value").value = result.key;
+  $("#issued-key").hidden = false;
+  $("#make-key").hidden = true;
+  $("#key-value").select();
+  accessMessage.textContent = "Expires " + new Date(result.until).toLocaleDateString() + ".";
+});
+$("#copy-key").onclick = async () => {
+  const field = $("#key-value");
+  field.select();
+  try { await navigator.clipboard.writeText(field.value); accessMessage.textContent = "Key copied. Store it privately."; }
+  catch { accessMessage.textContent = "Key selected. Use your device’s Copy command."; }
+};
+$("#restore-access").onsubmit = event => {
+  event.preventDefault();
+  const key = event.target.elements.key.value.trim();
+  accessAction($("#restore-access button"),async () => {
+    await api("access/restore",{key});
+    location.reload();
+  });
+};
 function switchKind() {
   const found = form.elements.kind.value === "found";
+  $("#report-instructions").textContent = found
+    ? "Describe the item, then add a private clue for the owner."
+    : "Describe visible details. Save hidden clues for verification.";
   $("#clue-fields").hidden = !found;
   form.elements.answer.required = found;
   form.elements.answer.disabled = !found;
   form.elements.question.disabled = !found;
+  if (!found) clearFieldError(form.elements.answer);
 }
+// Native validation supplies localized messages. Keep them available after
+// the browser's temporary validation bubble disappears.
+function clearFieldError(field) {
+  const error = document.getElementById("error-" + field.name);
+  if (!error) return;
+  const descriptions = (field.getAttribute("aria-describedby") ?? "")
+    .split(" ").filter(id => id && id !== error.id);
+  if (descriptions.length) field.setAttribute("aria-describedby", descriptions.join(" "));
+  else field.removeAttribute("aria-describedby");
+  field.removeAttribute("aria-invalid");
+  error.remove();
+}
+function showFieldError(field) {
+  clearFieldError(field);
+  const error = document.createElement("small");
+  error.id = "error-" + field.name;
+  error.className = "field-error";
+  error.textContent = field.validationMessage;
+  field.closest("label").after(error);
+  field.setAttribute("aria-invalid", "true");
+  field.setAttribute("aria-describedby", [field.getAttribute("aria-describedby"), error.id].filter(Boolean).join(" "));
+}
+form.addEventListener("invalid", event => showFieldError(event.target), true);
+form.addEventListener("input", ({ target }) => {
+  if (!target.hasAttribute("aria-invalid")) return;
+  if (target.validity.valid) clearFieldError(target);
+  else showFieldError(target);
+});
+form.addEventListener("reset", () => {
+  for (const field of form.querySelectorAll("[aria-invalid]")) clearFieldError(field);
+});
 function fillReportOptions(desk) {
   if (form.elements.category.length) return;
   const option = (x) => "<option>" + esc(x) + "</option>";
   form.elements.category.innerHTML = desk.categories.map(option).join("");
   form.elements.place.innerHTML = desk.places.map(option).join("");
+  const names = {contents:"Contents",marking:"Hidden mark",attachment:"Accessory"};
   form.elements.question.innerHTML = Object.entries(desk.questions)
-      .map(([k, v]) => '<option value="' + esc(k) + '">' + esc(v) + "</option>")
+      .map(([k, v]) => '<option value="' + esc(k) + '">' + esc(names[k] ?? v) + "</option>")
       .join("");
+  const describe = () => $("#question-copy").textContent = desk.questions[form.elements.question.value];
+  form.elements.question.onchange = describe;
+  form.addEventListener("reset",()=>queueMicrotask(describe));
+  describe();
 }
 async function openReport(kind) {
   form.elements.kind.value = kind;
@@ -402,46 +407,228 @@ async function openReport(kind) {
   switchKind();
   $("#form-error").textContent = "";
   dialog.showModal();
+  dialog.scrollTop = 0;
   if (liveState) return fillReportOptions(liveState);
   const submit = form.querySelector("[type=submit]");
   submit.disabled = form.elements.photo.disabled = true;
-  $("#form-error").textContent = "Loading report options…";
+  $("#form-status").textContent = "Loading report options…";
   try {
     fillReportOptions(await readLiveDesk());
     $("#form-error").textContent = "";
   } catch {
     $("#form-error").textContent = "Could not load report options. Reopen the form to retry.";
   } finally {
+    $("#form-status").textContent = "";
     submit.disabled = form.elements.photo.disabled = false;
   }
 }
-document.addEventListener("click", async (e) => {
-  if (e.target.closest(".skip")) {
+// One delegated listener also handles controls created by later renders.
+const clickActions = {
+  "[data-preview]"(preview) {
+    const photo = preview.closest(".preview-photo");
+    for (const button of photo.querySelectorAll("button")) button.setAttribute("aria-pressed",button === preview);
+    photo.querySelector("p").textContent = preview.dataset.preview === "A"
+      ? "Bag A · Paper tag on the handle" : "Bag B · Front pocket zipped shut";
+  },
+  "[data-filter]"(filter) {
+    const filters = filter.parentElement;
+    for (const button of filters.querySelectorAll("button")) button.setAttribute("aria-pressed",button === filter);
+    let count = 0;
+    for (const link of filters.nextElementSibling.querySelectorAll("[data-topics]")) {
+      link.hidden = filter.dataset.filter !== "all" && !link.dataset.topics.split(" ").includes(filter.dataset.filter);
+      if (!link.hidden) count++;
+    }
+    filters.querySelector("span").textContent = count + " fictional cases";
+  },
+  async "[data-tour-action]"(action) {
+    if (view() !== "tour") return;
+    const destination = location.hash;
+    const kind = action.dataset.tourAction;
+    action.disabled = true;
+    try {
+      await api("practice/tour/" + (kind === "reset" ? "reset" : "advance"), { runId: state.runId, kind });
+      if (destination !== location.hash) return;
+      const route = kind === "reset" ? "#tour" : "#tour/reports";
+      if (route === location.hash) await navigateWithFocus();
+      else location.hash = route;
+    } catch (error) {
+      if (destination === location.hash) {
+        await load();
+        say(error.message);
+      }
+    } finally { action.disabled = false; }
+  },
+  "[data-tour-fill]"() {
+    if (view() !== "tour") return;
+    const field = $(".tour input");
+    field.value = field.name === "answer" ? state.hint : state.matches[0].code;
+    updateTourInput(field);
+    field.focus();
+  },
+  ".access-open"() {
+    $("#save-access").hidden = !liveState?.reports.length;
+    $("#restore-access").hidden = Boolean(liveState?.reports.length);
+    $("#access-dialog").showModal();
+  },
+  "[data-refresh-campus]"() {
+    return refreshCampus(api);
+  },
+  async "[data-list-page]"(listButton) {
+    const kind = view();
+    const prior = listPages[kind];
+    listPages[kind] = Number(listButton.dataset.listPage);
+    if (state.page) {
+      listButton.disabled = true;
+      await load();
+      if (kind !== view()) return;
+      if (listButton.isConnected) {
+        listPages[kind] = prior;
+        listButton.disabled = false;
+        return;
+      }
+    } else render();
+    const range = $("#other-view .list-pages span");
+    if (range) say(range.textContent);
+    $("#other-view h1").focus();
+  },
+  async "[data-copy-invite]"() {
+    const link = $("[data-invite]");
+    const status = $("[data-copy-status]");
+    try {
+      await navigator.clipboard.writeText(link.href);
+      status.textContent = "Invitation copied. Paste it in another browser.";
+    } catch {
+      status.textContent = "Copy this link manually: " + link.href;
+    }
+  },
+  async "[data-room]"(room) {
+    room.disabled = true;
+    try {
+      if (room.dataset.room === "create") {
+        const created = await api("rooms", {});
+        if (location.hash === "#pair") location.hash = "pair/" + created.id;
+      } else {
+        await load();
+        $("#other-view h1")?.focus();
+      }
+    } catch (error) {
+      say(error.message);
+    } finally {
+      room.disabled = false;
+    }
+  },
+  async "[data-retry-view]"(retry) {
+    retry.disabled = true;
+    await navigateWithFocus();
+  },
+  "[data-transfer-code]"(transfer) {
+    const claim = transfer.closest(".guided-claim");
+    const code = claim.querySelector(".code");
+    const field = claim.querySelector("input[name=code]");
+    if (code && field) {
+      field.value = code.textContent.trim();
+      field.focus();
+      say("The finder received the code. Confirm pickup to record the return.");
+    }
+  },
+  "[data-start-claim]"() {
+    const clue = document.querySelector(".trial-hint");
+    if (clue) clue.open = true;
+    const answer = $(".guided-claim input[name=answer]");
+    if (answer && clue) answer.setAttribute("aria-describedby", "owner-rehearsal-clue");
+    answer?.focus();
+  },
+  "[data-show-trials]"() {
+    document.querySelector(".case-experiment")?.focus();
+  },
+  "[data-handoff]"() {
+    document.querySelector(".exhibit [data-copy-code]")?.focus();
+  },
+  "[data-inspect-bag]"(inspect) {
+    document.querySelector('[data-bag="' + inspect.dataset.inspectBag + '"] h2')?.focus();
+  },
+  "[data-use-clue]"() {
+    if (view() !== "lab" || !state?.demo) return;
+    const bag = state.matches.find(match => match.title === "Black canvas backpack A");
+    const answer = document.getElementById("a-" + bag?.id);
+    if (answer) {
+      answer.value = "violet notebook";
+      answer.focus();
+      say("Practice clue filled for bag A. Select Verify claim to check it.");
+    }
+  },
+  "[data-invite]"(link, e) {
+    e.preventDefault();
+    $("[data-copy-status]").textContent = "Use Copy invitation and paste the link into a private window to play the finder.";
+  },
+  async "[data-copy-code]"(copy) {
+    const code = copy.closest("article").querySelector(".code");
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      say("Pickup code copied.");
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      say("Pickup code selected. Use your device’s Copy command.");
+    }
+  },
+  ".skip"(link, e) {
     e.preventDefault();
     $("#main").focus();
-    return;
-  }
-  if (e.target.closest("[data-close]")) dialog.close();
-  const report = e.target.closest("[data-report]");
-  if (report) openReport(report.dataset.report);
-  if (e.target.closest("[data-lab]")) location.hash = "lab";
-  const reset = e.target.closest("[data-replay]");
-  if (reset) {
+  },
+  "[data-close]"() {
+    dialog.close();
+  },
+  "[data-report]"(button) {
+    return openReport(button.dataset.report);
+  },
+  async "[data-trial-action]"(trialAction) {
+    if (state?.caseId !== selectedCase()) return;
+    const destination = location.hash;
+    const reset = trialAction.dataset.trialAction === "reset";
+    trialAction.disabled = true;
+    try {
+      await api("practice/" + state.caseId + "/" + trialAction.dataset.trialAction, {runId:state.runId});
+      if (destination !== location.hash) return;
+      await load();
+      if (destination !== location.hash) return;
+      say(reset ? "Practice case restarted." : "Report filed. Your practice inbox has updated.");
+      const result = reset ? null : $("#photo-comparison-title, #new-practice-match, .guided-claim h2");
+      (result ?? $("#other-view h1"))?.focus();
+    } catch (error) {
+      if (destination === location.hash) say(error.message);
+    } finally { trialAction.disabled = false; }
+  },
+  async "[data-replay]"(reset) {
+    const destination = location.hash;
     reset.disabled = true;
     try {
       await api("demo/replay", {
         sharedClue: reset.dataset.replay === "shared",
       });
+      if (destination !== location.hash) return;
       say("Practice case restarted.");
       await load();
-      if (view() === "lab") document.querySelector(".case input")?.focus();
+      if (view() === "lab") document.querySelector(".challenge h1, .case input")?.focus();
     } catch (err) {
-      say(err.message);
+      if (destination === location.hash) say(err.message);
     } finally {
       reset.disabled = false;
     }
-  }
+  },
+};
+const actionSelectors = Object.keys(clickActions);
+const actionSelector = actionSelectors.join(",");
+document.addEventListener("click", event => {
+  const control = event.target.closest(actionSelector);
+  if (!control || control.disabled) return;
+  const selector = actionSelectors.find(key => control.matches(key));
+  return clickActions[selector](control, event);
 });
+
 function photoStatusMessage(info) {
   if (info.status === "Gemini image analysis")
     return "Gemini image analysis. Gemini suggested these visible details. Edit them before filing.";
@@ -488,10 +675,21 @@ form.addEventListener("change", async (e) => {
     if (version === photoVersion) submit.disabled = false;
   }
 });
+$("#separate-report").addEventListener("click", () => {
+  delete form.dataset.requestId;
+  $("#separate-report").hidden = true;
+  $("#form-error").textContent = "";
+  $("#form-status").textContent = "Draft preserved. Select File report to create a separate report.";
+  form.elements.title.focus();
+});
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   const button = form.querySelector("[type=submit]");
+  const status = $("#form-status");
+  if (button.disabled) return;
   button.disabled = true;
+  status.textContent = "Filing your report…";
+  $("#separate-report").hidden = true;
   $("#form-error").textContent = "";
   try {
     const data = Object.fromEntries(new FormData(form));
@@ -515,40 +713,102 @@ form.addEventListener("submit", async (e) => {
     $("#photo-status").textContent = "";
     delete form.dataset.requestId;
     dialog.close();
-    history.replaceState(null, "", "#reports");
-    say("Report " + result.ref + " filed. Matching is active.");
-    await load();
-    if (view() === "reports") $("#other-view h1")?.focus();
+    if (view() !== "reports") history.pushState(null, "", "#reports");
+    listPages.reports = 0;
+    const destination = location.hash;
+    const followUp = result.kind === "found"
+      ? "Keep the item safe. The match inbox will show when a verified owner is ready for pickup."
+      : "Foundry checks incoming reports for a match. Look in Match inbox for updates.";
+    say(result.title + " filed. " + followUp);
+    await load({ navigation: true });
+    if (destination === location.hash && !$("#load-title")) {
+      (document.getElementById("report-" + result.id) ?? $("#other-view h1"))?.focus();
+      const link = $("#notice-link");
+      link.textContent = "Open match inbox";
+      link.dataset.caseId = "";
+      link.hidden = false;
+    }
   } catch (err) {
-    $("#form-error").textContent = err.message;
+    const uncertain = uncertainResponse(err);
+    $("#separate-report").hidden = err.status !== 409;
+    $("#form-error").textContent = uncertain
+      ? "Couldn’t confirm that your report was saved. Your details are still here. Select File report to retry."
+      : err.message;
+    if (dialog.open) $("#form-error").focus();
   } finally {
+    status.textContent = "";
     button.disabled = false;
   }
 });
+$("#other-view").addEventListener("input", event => {
+  if (event.target.matches(".tour input")) updateTourInput(event.target);
+});
+function submitClaim({action, id}, fields) {
+  const page = view();
+  if (page === "pair" && state?.role)
+    return api("rooms/" + state.id + "/" + action, {...fields, runId:state.runId, matchId:id});
+  if ((page === "lab" || page === "tour") && state?.caseId)
+    return api("practice/" + state.caseId + "/" + action, {...fields, runId:state.runId, matchId:id});
+  return api("matches/" + id + "/" + action, fields);
+}
+
+// After a successful claim the old form no longer exists.
+function focusClaimResult({action, id}) {
+  if (view() === "tour") return $("#other-view h1")?.focus();
+  const decision = view() === "lab" && $(".decision h2, .challenge h1");
+  if (decision) return decision.focus();
+  const heading = document.getElementById("case-" + id);
+  const article = heading?.closest("article");
+  if (!article) return;
+  if (action === "schedule") return article.querySelector(".pickup-plan h3")?.focus();
+  if (heading.closest(".guided-claim")) {
+    const field = action === "verify" ? "answer" : "code";
+    if (!article.querySelector("input[name=" + field + "]")) return heading.focus();
+  }
+  (article.querySelector("input:not([name=at])") ?? heading).focus();
+}
+
+async function recoverClaim(error, id, fields, destination) {
+  if (!uncertainResponse(error)) {
+    say(error.message);
+    if (error.status === 409 || error.status === 429) await load();
+    return;
+  }
+  say("The response was interrupted. Check the current claim status before trying again.");
+  await load();
+  if (destination !== location.hash) return;
+  const article = document.getElementById("case-" + id)?.closest("article");
+  const field = article?.querySelector("input:not([type=hidden])");
+  if (field && Object.hasOwn(fields,field.name) && field.name !== "at") field.value = fields[field.name];
+  (field ?? article?.querySelector("h2") ?? $("#other-view h1"))?.focus();
+}
+
 $("#other-view").addEventListener("submit", async (e) => {
   const target = e.target.closest("form[data-action]");
   if (!target) return;
   e.preventDefault();
-  const button = target.querySelector("button");
-  button.disabled = true;
+  if (target.querySelector("button:disabled")) return;
+  const fields = Object.fromEntries(new FormData(target, e.submitter));
+  if (target.dataset.action === "schedule") {
+    fields.revision = Number(target.dataset.revision);
+    if (fields.at) fields.at = new Date(fields.at).getTime();
+  }
+  const buttons = target.querySelectorAll("button");
+  const destination = location.hash;
+  for (const button of buttons) button.disabled = true;
   try {
-    const result = await api(
-      "matches/" + target.dataset.id + "/" + target.dataset.action,
-      Object.fromEntries(new FormData(target)),
-    );
-    say(result.message);
+    const result = await submitClaim(target.dataset, fields);
+    if (destination !== location.hash) return;
+    const expected = target.dataset.action === "redeem" ? "recovered" : "verified";
+    const tourAdvanced = view() === "tour" && result.matches?.[0]?.state === expected;
+    say(tourAdvanced ? "" : result.message);
     await load();
-    const caseId = target.dataset.id;
-    // The update replaces the case card. Restore focus to the next meaningful control.
-    const currentCase = document.getElementById("case-" + caseId);
-    if (currentCase)
-      (
-        currentCase.closest("article").querySelector("input") ?? currentCase
-      ).focus();
-  } catch (err) {
-    say(err.message);
-    button.disabled = false;
-    if (err.status === 409 || err.status === 429) await load();
+    if (destination !== location.hash) return;
+    focusClaimResult(target.dataset);
+  } catch (error) {
+    if (destination === location.hash) await recoverClaim(error, target.dataset.id, fields, destination);
+  } finally {
+    for (const button of buttons) button.disabled = false;
   }
 });
 $("#notice-link").addEventListener("click", (event) => {
@@ -562,6 +822,8 @@ $("#notice-link").addEventListener("click", (event) => {
     .map((input) => [input.id, input.value]);
   if (view() !== "matches") history.pushState(null, "", "#matches");
   state = liveState;
+  const index = state.matches.findIndex(match => match.id === id);
+  listPages.matches = state.page?.kind === "matches" ? state.page.number : index < 0 ? 0 : Math.floor(index / pageSize);
   render();
   for (const [inputId, value] of drafts) {
     const input = document.getElementById(inputId);
@@ -570,31 +832,79 @@ $("#notice-link").addEventListener("click", (event) => {
   say("");
   (document.getElementById("case-" + id) ?? $("#other-view h1")).focus();
 });
-window.addEventListener("hashchange", () => {
+async function navigateWithFocus() {
+  const destination = location.hash;
   say("");
-  navigate();
-  $("#main").focus({ preventScroll: true });
-});
+  const navigation = navigate();
+  pendingNavigation = navigation;
+  await navigation;
+  if (pendingNavigation === navigation) pendingNavigation = undefined;
+  if ((destination === location.hash || destination === location.hash + "/join") && !$("#load-title")) {
+    const heading = view() === "desk" ? $("#desk-view h1") : $("#other-view h1");
+    (heading ?? $("#main")).focus();
+  }
+}
+window.addEventListener("hashchange", navigateWithFocus);
 function navigate() {
   const page = view();
-  if (liveState && page !== "lab") {
+  const tour = page === "tour" && $("#other-view:not([hidden]) .tour");
+  if (tour) {
+    // Keep the previous step visible while the next server snapshot is pending.
+    tour.setAttribute("aria-busy", "true");
+    for (const control of tour.querySelectorAll("article :is(a, button, form)")) control.inert = true;
+    return load({ navigation: true });
+  }
+  if (liveState?.page) {
+    const {kind,number} = liveState.page;
+    if (number && page !== kind) listPages[kind] = 0;
+    if (number && page !== kind) {
+      showPage(page);
+      return load({ navigation: true });
+    }
+  }
+  if (liveState && page !== "tour" && page !== "lab" && page !== "pair") {
     state = liveState;
     render();
-    load({ silent: true });
+    if (page !== "staff") load({ silent: true });
     return;
   }
   showPage(page);
+  if (page === "desk") {
+    const gallery = $("#desk-cases");
+    gallery.querySelector(".load-recovery")?.remove();
+    if (!gallery.querySelector(".case-library")) gallery.innerHTML = caseGallery(true);
+    icons();
+  }
   if (page !== "desk")
     $("#other-view").innerHTML = heading(titles[page], "Loading " + titles[page].toLowerCase() + "…");
-  load();
+  return load({ navigation: true });
 }
-setInterval(() => {
-  if (!document.hidden && !dialog.open) load({ silent: true });
-}, 30000);
-$("#today").textContent = new Intl.DateTimeFormat("en-IN", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-}).format(new Date());
+let lastDeskPoll = Date.now();
+function refreshVisibleDesk(force = false) {
+  if (view() === "tour" || pendingNavigation || document.hidden || dialog.open || accessDialog.open || view() === "staff" ||
+      $("#other-view form button:disabled")) return;
+  const activeRoom = view() === "pair" && state?.role &&
+    state.matches.some(match => match.state !== "recovered");
+  const activeHandoff = liveState?.matches.some(match =>
+    match.state === "verified" || (match.canRedeem && match.state === "candidate"));
+  const interval = activeRoom ? 2000 : activeHandoff || view() === "matches" ? 8000 : 30000;
+  if (!force && Date.now() - lastDeskPoll < interval) return;
+  lastDeskPoll = Date.now();
+  refreshDeskInBackground();
+}
+let refreshingDesk = false;
+async function refreshDeskInBackground() {
+  if (refreshingDesk) return;
+  refreshingDesk = true;
+  try { await load({ silent: true }); }
+  finally { refreshingDesk = false; }
+}
+setInterval(refreshVisibleDesk, 1000);
+document.addEventListener("visibilitychange", () => refreshVisibleDesk(true));
+window.addEventListener("focus", () => refreshVisibleDesk(true));
 icons();
-navigate();
+pendingNavigation = navigate();
+const initialNavigation = pendingNavigation;
+initialNavigation?.finally(() => {
+  if (pendingNavigation === initialNavigation) pendingNavigation = undefined;
+});

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 574" width="880" height="574" role="img" aria-labelledby="title desc">
+  <title id="title">Foundry recovery workflow</title>
+  <desc id="desc">Lost and found reports lead to a suggested match. The owner answers a private question. A unique answer enables a single-use pickup. Ambiguous evidence or three incorrect answers lead to staff review.</desc>
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; fill: #f2f7f8; font-size: 18px }
+    .heading { font-size: 24px; font-weight: bold }
+    .label { font: bold 15px monospace; letter-spacing: 1.7px; fill: #ffc479 }
+    .detail { fill: #d2e1e4 }
+    .mint { fill: #79e8c1 }
+    .gold { fill: #ffc479 }
+    .line { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round }
+  </style>
+  <rect width="880" height="574" rx="22" fill="#11232b"/>
+  <g fill="#1b343f" stroke="#3b5660">
+    <rect x="24" y="24" width="401" height="112" rx="14"/>
+    <rect x="455" y="24" width="401" height="112" rx="14"/>
+  </g>
+  <g class="line" stroke="#ffc479">
+    <circle cx="64" cy="74" r="13"/><path d="M74 84l11 11"/>
+    <path d="M480 72h36v24h-36z M487 72v-7a11 11 0 0 1 22 0v7 M491 82h14"/>
+  </g>
+  <text class="label" x="104" y="53">OWNER</text>
+  <text class="heading" x="104" y="84">File a lost report</text>
+  <text class="detail" x="104" y="112">Describe the item, time and place.</text>
+  <text class="label" x="535" y="53">FINDER</text>
+  <text class="heading" x="535" y="84">File a found report</text>
+  <text class="detail" x="535" y="112">Add a private question and answer.</text>
+  <path class="line" stroke="#8faeb8" d="M224 137v21h432v-21 M440 158v24m-6-6 6 6 6-6"/>
+  <rect x="106" y="190" width="668" height="75" rx="12" fill="#244554"/>
+  <text text-anchor="middle" class="heading" x="440" y="220">Match inbox</text>
+  <text text-anchor="middle" class="detail" x="440" y="246">Foundry shows which details connect the two reports.</text>
+  <path class="line" stroke="#8faeb8" d="M440 266v20m-6-6 6 6 6-6"/>
+  <rect x="106" y="294" width="668" height="78" rx="12" fill="#f6f4ed"/>
+  <text text-anchor="middle" class="heading" x="440" y="326" style="fill:#132a33">Does the owner’s answer identify one item?</text>
+  <text text-anchor="middle" x="440" y="353" style="fill:#314d58">Foundry checks the selected claim and any competing claims.</text>
+  <path class="line" stroke="#79e8c1" d="M440 373v17H224v18m-6-6 6 6 6-6"/>
+  <path class="line" stroke="#ffc479" d="M440 373v17h216v18m-6-6 6 6 6-6"/>
+  <rect x="24" y="416" width="401" height="134" rx="14" stroke="#45947e" fill="#143b37"/>
+  <rect x="455" y="416" width="401" height="134" rx="14" stroke="#ae8451" fill="#382f25"/>
+  <g text-anchor="middle">
+    <text class="label mint" x="224" y="446">ONE VERIFIED CLAIM</text>
+    <text class="heading" x="224" y="478">Reserve for pickup</text>
+    <text x="224" y="506">The finder redeems the owner’s code.</text>
+    <text class="mint" x="224" y="531">Both reports show the return.</text>
+    <text class="label gold" x="656" y="446">SHARED CLUE OR 3 WRONG ANSWERS</text>
+    <text class="heading" x="656" y="478">Hold for desk review</text>
+    <text x="656" y="506">Staff check the evidence in person.</text>
+    <text class="gold" x="656" y="531">No pickup code is issued.</text>
+  </g>
+</svg>

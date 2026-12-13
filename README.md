@@ -8,7 +8,42 @@ Foundry compares lost and found reports, explains why items look alike, and chec
 
 **[Play the backpack case](https://foundry-pearl-two.vercel.app/#lab/backpacks/challenge)** · [Guided walkthrough](https://foundry-pearl-two.vercel.app/#tour) · [Report an item](https://foundry-pearl-two.vercel.app/) · [Watch the demo](docs/demo/foundry.mp4)
 
-[![Foundry’s two-backpack case. Open the video to see how photo evidence leads to a verified pickup.](docs/demo/preview.jpg)](docs/demo/foundry.mp4)
+## Recovery workflow
+
+[![The owner and finder file independently. Foundry suggests a match. A unique private answer unlocks pickup. Ambiguous proof or three wrong answers lead to staff review.](docs/recovery-workflow.svg)](docs/recovery-workflow.svg)
+
+**Follow the handoff** · [File both reports](https://foundry-pearl-two.vercel.app/#tour) → [Test the private clue](https://foundry-pearl-two.vercel.app/#lab/backpacks/challenge) → [Try pickup with a partner](https://foundry-pearl-two.vercel.app/#pair)
+
+These are separate practice sessions. For one continuous walkthrough, use the **Guided demo**.
+
+<details>
+<summary><strong>Read the workflow step by step</strong></summary>
+
+1. **Owner and finder file independently.** Each supplies an item description, time and campus area. The finder chooses a question and records the private answer. Either report can arrive first.
+2. **Foundry compares open reports.** Category, time, location and normalized details help identify candidates. A reporter can review photo suggestions before filing. If no candidate qualifies, the report stays open for later filings.
+3. **The owner opens Match inbox.** Each candidate explains the shared evidence. The owner selects a candidate and answers the finder’s question. The server checks a salted scrypt digest. The finder’s answer stays private.
+4. **Foundry checks for ambiguity.** A correct answer also gets checked against pending claims for the same lost report with the same question and an open found item. If several fit, those claims go to review together. A wrong answer allows another try until the third failure sends that claim to review.
+5. **A unique answer reserves the pair.** Foundry closes competing claims and shows the owner an eight-digit code. Either person can propose a time within seven days and the other can accept. Scheduling is optional.
+6. **The finder confirms pickup.** The owner shows the code at handoff. One transaction consumes it and marks the claim and both reports recovered. A second redemption fails.
+
+</details>
+
+<details>
+<summary><strong>Inspect claim states, retries and staff decisions</strong></summary>
+
+| Event | Claim state | Effect |
+| --- | --- | --- |
+| A possible match appears | `candidate` | Both reports remain open. The owner can attempt verification. |
+| A clue fits only the selected item | `verified` | Both reports become `reserved`. Competing pending claims become `closed`. |
+| A clue fits multiple items or the owner exhausts three attempts | `review` | No code is issued. Authorized staff can dismiss a claim or record a completed in-person return. |
+| A code expires after 30 minutes | `verified` | The reservation remains. The owner can renew the code if pickup is unlocked. |
+| The finder enters five incorrect eight-digit codes | `verified` | Pickup locks. Contact the campus desk. This limit is separate from ownership attempts. |
+| A finder redeems a valid code or staff record an in-person return | `recovered` | Both reports show the return. |
+| Staff dismiss a claim | `closed` | Dismissal does not record a return. |
+
+[Claim decisions](lib/recovery.mjs) · [Pickup rules](lib/pickup.mjs) · [What each role sees](lib/dashboard-views.mjs) · [Recovery tests](test/recovery.test.mjs)
+
+</details>
 
 ## Try both outcomes in one minute
 
@@ -21,18 +56,17 @@ Open [Play the case](https://foundry-pearl-two.vercel.app/#lab/backpacks/challen
 | 3. Select **Confirm pickup**. | The practice case plays the finder’s part and redeems the code. Bag A is returned and the code is spent. |
 | 4. Select **Replay with identical clues**, then **Violet notebook**. | This time both finders recorded the notebook. Foundry shows **Hold both bags** and issues no code. |
 
+[![Foundry’s two-backpack case. Open the video to see how photo evidence leads to a verified pickup.](docs/demo/preview.jpg)](docs/demo/foundry.mp4)
+
 ### Explore another workflow
 
 - **[Guided demo](https://foundry-pearl-two.vercel.app/#tour)** walks you through a lost calculator report, the finder’s report, the match inbox, private verification and pickup. You play both roles.
 - **[Two-person pickup](https://foundry-pearl-two.vercel.app/#pair)** lets you invite a finder in a second browser profile. Share the pickup code and watch both sessions record the return.
 - **[Practice library](https://foundry-pearl-two.vercel.app/#lab)** includes the backpack comparison and eight single-item cases. Try the bottle to see how a pre-reviewed dent connects reports from different campus locations. The practice photos are synthetic.
 
-## How a real return works
+## Using the live desk
 
-1. **Report independently.** The owner and finder each enter the item, campus area and time. With photo analysis enabled, Gemini suggests visible details that the reporter can correct. Foundry keeps the reviewed details and discards the original photo.
-2. **Compare the evidence.** The matcher considers category, time, location and normalized descriptions. It recognizes related terms such as *plaid* and *tartan*. The open desk checks for updates every 30 seconds. Strong leads can trigger a notification. Weaker leads remain in the inbox.
-3. **Verify ownership.** The finder records a private answer about the contents, a marking or an accessory. The server compares the owner’s answer against a salted scrypt digest. Foundry holds the claim for review after three incorrect attempts or when the answer fits multiple items.
-4. **Coordinate pickup.** The two parties can arrange a time and place. The owner shows a code valid for 30 minutes. The finder redeems it once, and both reports update in one transaction.
+The open desk checks for updates every 30 seconds. Strong leads can trigger a notification. Weaker leads remain in the inbox. When Gemini is enabled, reporters can correct suggested photo details. Foundry stores the reviewed details and discards the original photo.
 
 **Keep access to your reports.** Before clearing browser cookies, open **My reports → Manage report access** and save a one-time recovery key. Keep it private. Only the pickup code goes to the finder.
 

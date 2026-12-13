@@ -88,4 +88,3 @@ test("guided tour files each role once, in order, outside live and calculator ca
   assert.equal(fresh.reports.length, 0);
   await assert.rejects(file("lost"), /restarted/);
 });
-

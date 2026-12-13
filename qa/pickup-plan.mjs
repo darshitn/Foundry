@@ -11,7 +11,7 @@ await once(server,"listening");
 const origin = "http://127.0.0.1:"+server.address().port;
 async function capture(page,name) {
   await page.waitForTimeout(350);
-  await page.screenshot({path:"docs/judge-desk/"+name+".png",fullPage:!name.startsWith("report-")});
+  await page.screenshot({path:".data/captures/"+name+".png",fullPage:!name.startsWith("report-")});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name);
   const issues = await page.evaluate(async()=> (await axe.run()).violations.map(v=>v.id));
   assert.deepEqual(issues,[],name);
@@ -60,4 +60,3 @@ try {
   await owner.locator(".return-path").waitFor({timeout:16000});
   console.log("Two sessions, mobile forms, scheduling, reload and pickup passed. Six axe scans clean.");
 } finally { await browser.close();server.close(); }
-

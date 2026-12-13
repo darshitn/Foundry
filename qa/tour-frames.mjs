@@ -52,7 +52,7 @@ try {
       if(width<500) await action.tap(); else await action.press("Enter");
       if(i===0 && process.env.TOUR_FRAME_CAPTURE){
         await p.waitForTimeout(55);
-        await p.screenshot({path:"docs/judge-desk/"+process.env.TOUR_FRAME_CAPTURE+"-"+width+".png"});
+        await p.screenshot({path:".data/captures/"+process.env.TOUR_FRAME_CAPTURE+"-"+width+".png"});
       }
       await p.waitForFunction(value=>document.querySelector(".tour-meter")?.value===value, (i+1)%11*10);
     }
@@ -67,4 +67,3 @@ try {
     await p.close();
   }
 }finally{await browser.close();server?.close()}
-

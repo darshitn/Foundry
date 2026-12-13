@@ -32,10 +32,10 @@ The local review used Node 22.16.0 and Edge. A separate copy of the working sour
 
 | Measure | Earlier local run | Reviewed tree |
 | --- | ---: | ---: |
-| Passing Node tests | 59 | 67 |
-| Backend line coverage | 95.21% | 95.72% |
-| Backend branch coverage | 89.18% | 90.56% |
-| Backend function coverage | 94.55% | 96.51% |
+| Passing Node tests | 59 | 69 |
+| Backend line coverage | 95.21% | 95.75% |
+| Backend branch coverage | 89.18% | 90.99% |
+| Backend function coverage | 94.55% | 96.52% |
 
 Coverage includes loaded modules in `lib/**/*.mjs` and `server.mjs`. It excludes browser code and does not establish PostgreSQL behavior. The main browser suite reported no findings in 27 axe scans. Frame sampling at 320, 390 and 1440 pixels found no missing meter, title or photo and no meter replacement. Automated checks cannot establish screen-reader speech quality or first-time usability.
 
@@ -47,7 +47,7 @@ Configured ESLint checks passed with zero warnings. Run the following separate d
 pnpm exec eslint server.mjs lib api public --rule 'complexity: [warn, 10]'
 ```
 
-Using ESLint 10.17.0, the comparison starts at an intermediate checkpoint after the initial claim refactor. The maximum cyclomatic complexity fell from 78 to 28. Functions above 30 fell from nine to zero and those above 20 fell from 14 to eight. The count above 10 rose from 32 to 39 as large routines were split. Review those decisions in context before splitting more functions.
+In the pre-merge review using ESLint 10.17.0, the comparison starts at an intermediate checkpoint after the initial claim refactor. The maximum cyclomatic complexity fell from 78 to 28. Functions above 30 fell from nine to zero and those above 20 fell from 14 to eight. The count above 10 rose from 32 to 39 as large routines were split. Review those decisions in context before splitting more functions.
 
 Start with browser loading and rendering in `public/app.js`, match visibility in `lib/dashboard-views.mjs`, report creation in `lib/recovery.mjs` and staff authorization in `lib/staff-access.mjs`. Keep regression tests around privacy and role boundaries when changing them.
 

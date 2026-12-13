@@ -36,4 +36,4 @@ The application enforces 45 POST attempts per 60-second window at both session a
 - `qa/postgres.mjs` uses a disposable loopback PostgreSQL database. It checked the last page of 10,000 reports, shared limits, recovery across processes, maintenance and concurrent pickup.
 - The browser, mobile, activity, layout, practice library, judge rehearsal, guided tour and two-person checks run separately. Browser screenshots do not measure unaided human comprehension.
 
-[Desktop inspection](judge-desk/inspection-1440.png) · [Phone inspection](judge-desk/inspection-390.png)
+[Desktop inspection](screenshots/inspection-1440.png) · [Phone inspection](screenshots/inspection-390.png)

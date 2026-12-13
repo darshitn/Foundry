@@ -50,4 +50,3 @@ try {
   console.log({run:smoke?"automation only":"observed session",milliseconds:times,
     bothWithinMinute:times.held<=60000});
 } finally { await browser.close(); server.close(); }
-

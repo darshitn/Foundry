@@ -23,7 +23,7 @@ try {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const violations = await page.evaluate(async () => (await window.axe.run()).violations.map(v => [v.id,v.nodes[0].target]));
     assert.deepEqual(violations,[],name);
-    if (process.env.ACTIVITY_CAPTURE) await board.screenshot({path:"docs/judge-desk/activity-"+name+".png"});
+    if (process.env.ACTIVITY_CAPTURE) await board.screenshot({path:".data/captures/activity-"+name+".png"});
   }
   await inspect(owner,"empty");
   await inspect(finder,"phone");

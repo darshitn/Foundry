@@ -17,7 +17,7 @@ The **practice case** is private to your browser. It lets you play both roles us
 
 ## From report to return
 
-In the local build, **Guided demo** opens `/#tour`. The guided calculator case files two fictional reports in a separate practice run. Follow My reports and Match inbox, then switch from owner to finder to complete pickup. Use **Restart demo** to clear only that run. Run `node qa/guided-tour.mjs` for browser coverage at 320, 390 and 1440 pixels.
+[Guided demo](https://foundry-pearl-two.vercel.app/#tour) opens the walkthrough. The guided calculator case files two fictional reports in a separate practice run. Follow My reports and Match inbox, then switch from owner to finder to complete pickup. Use **Restart demo** to clear only that run. Run `node qa/guided-tour.mjs` for browser coverage at 320, 390 and 1440 pixels.
 
 In the local build, **Practice cases** opens a nine-item library at `/#lab`. Start with the calculator to complete a recovery. Try the bottle to see how a reviewed dent changes the match across campus locations, then run the two backpack trials to compare release and review. The keys case starts with an empty inbox, the earbuds exercise the claim-attempt limit, and the textbook lets you test a spent pickup code. Each case has its own private progress and restart control. The wallet, umbrella and glasses add three private marking or contents checks. The practice photographs are synthetic. The bottle observation is pre-reviewed for this demonstration.
 
@@ -75,7 +75,7 @@ Staff review is available at `/#staff` when the server has `STAFF_ACCESS_KEYS`, 
 | **Security and concurrency** | Against PostgreSQL 17, two independent processes competed for one reservation and then one pickup. Exactly one operation succeeded each time. Tests also cover rejected cross-origin writes, malformed UTF-8, request limits, and session-bound photo receipts. |
 | **Efficiency** | In a local 10,000-report category, the indexed query returned six eligible rows. Across 30 filings, local p95 fell from 42.51 ms to 3.47 ms. This measures the local database workflow, excluding hosted network latency. |
 | **Accessibility** | The local Edge suite passed 27 axe scans with zero findings. It checks keyboard recovery, report errors in the browser accessibility tree, light and dark forced colors, and a 320px handoff with increased text spacing. Clipboard tests cover success and denied access using an isolated clipboard. Screen-reader speech and physical-device usability remain unverified. |
-| **Regression suite** | The current local suite passed 67 tests. CI is configured to exercise Node 22, 24, and 26, a Chrome recovery flow, and PostgreSQL concurrency. [Earlier CI run](https://github.com/darshitn/Foundry/actions/runs/48526229819) |
+| **Regression suite** | The current local suite passed 69 tests. CI is configured to exercise Node 22, 24, and 26, a Chrome recovery flow, and PostgreSQL concurrency. [Earlier CI run](https://github.com/darshitn/Foundry/actions/runs/48526229819) |
 
 Run the backend tests and matching fixtures from the repository root:
 
@@ -99,14 +99,28 @@ For database checks, set `FOUNDRY_TEST_DATABASE_URL` to a **disposable, loopback
 
 See the [code quality review](docs/code-quality.md) for workflow checks, coverage scope and remaining maintenance risks.
 
-## Where to read the code
+## Repository guide
+
+| Directory | Contents |
+| --- | --- |
+| [api](api) | Vercel entry point for the shared [server](server.mjs) |
+| [lib](lib) | Recovery rules, storage adapters, session access and photo analysis |
+| [db](db) | PostgreSQL schema and indexes |
+| [public](public) | Browser modules, styles, fonts and case photographs |
+| [test](test) | Node tests for the application and HTTP contracts |
+| [qa](qa) | Browser workflows, matching fixtures and benchmarks |
+| [docs](docs) | [Product](docs/product.md), [design](docs/design.md), [rehearsal](docs/contest-rehearsal.md), [screenshots](docs/screenshots) and [demo](docs/demo) |
+
+Optional browser captures go to `.data/captures/`. The ignored `.data/` directory can also contain local application records. Keep it private.
+
+### Where to read the code
 
 | Component | Source |
 | --- | --- |
 | Browser navigation, form events, notifications, and accessible case markup | [app.js](public/app.js) · [views.js](public/views.js) |
 | HTTP routes, session cookies, origin checks, and bounded JSON intake | [server.mjs](server.mjs) · [request-body.mjs](lib/request-body.mjs) · [static-files.mjs](lib/static-files.mjs) |
 | Candidate eligibility, shared photo evidence, and match reasons | [matching.mjs](lib/matching.mjs) |
-| Claim verification, ambiguous evidence, reservations, and redemption | [recovery.mjs](lib/recovery.mjs) |
+| Claim verification, ambiguous evidence, reservations, and redemption | [recovery.mjs](lib/recovery.mjs) and [pickup.mjs](lib/pickup.mjs) |
 | Public dashboard fields and role-specific pickup code visibility | [dashboard-views.mjs](lib/dashboard-views.mjs) |
 | Report validation and public input errors | [validation.mjs](lib/validation.mjs) |
 | Photo analysis, quota reservations, and session-bound review receipts | [vision.mjs](lib/vision.mjs) · [photo-reviews.mjs](lib/photo-reviews.mjs) |

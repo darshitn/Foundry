@@ -17,7 +17,7 @@ try {
     await page.locator('[data-preview=B][aria-pressed=true]').waitFor();
     assert.equal(await bag.getAttribute("aria-pressed"),"true");
     await page.waitForTimeout(300);
-    if (process.env.DESK_CAPTURE) await page.screenshot({path:"docs/judge-desk/inspection-"+width+".png"});
+    if (process.env.DESK_CAPTURE) await page.screenshot({path:".data/captures/inspection-"+width+".png"});
     for (const [key,count] of [["file",3],["proof",7],["pickup",3],["all",9]]) {
       await page.locator("[data-filter="+key+"]").press("Enter");
       assert.equal(await page.locator(".library-entry:visible").count(),count);

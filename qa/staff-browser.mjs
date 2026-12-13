@@ -44,4 +44,3 @@ try {
   assert.equal((await desk.reviewHistory()).length,1);
   console.log("Practice decisions, reload, reset, isolation, operator return and sign-out passed");
 } finally {await browser.close();server.close()}
-

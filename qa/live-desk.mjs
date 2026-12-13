@@ -14,7 +14,7 @@ for (const width of [1440,390,320]) {
   p.on("response",r=>{if(r.status()>=400)failures.push([r.status(),new URL(r.url()).pathname])});
   const snap=async name=>{
     await p.waitForTimeout(360);
-    await p.screenshot({path:"docs/judge-desk/"+label+"-"+name+width+".png"});
+    await p.screenshot({path:".data/captures/"+label+"-"+name+width+".png"});
     const result=await p.evaluate(async()=>({wide:document.documentElement.scrollWidth>innerWidth,issues:(await axe.run()).violations.map(v=>[v.id,v.nodes[0].target])}));
     if(result.wide||result.issues.length) failures.push([width,name,result]);
   };
@@ -28,4 +28,3 @@ for (const width of [1440,390,320]) {
 }
 assert.deepEqual(failures,[]);
 } finally {await browser.close()}
-

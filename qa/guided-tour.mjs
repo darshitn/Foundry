@@ -63,7 +63,7 @@ try {
       await page.waitForTimeout(290);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name+" "+width);
       if (name in milestones) await progress(page,milestones[name]);
-      if (process.env.TOUR_CAPTURE) await page.screenshot({path:"docs/judge-desk/tour-"+width+"-"+name+".png"});
+      if (process.env.TOUR_CAPTURE) await page.screenshot({path:".data/captures/tour-"+width+"-"+name+".png"});
     };
     const activate = selector => width<500 ? page.locator(selector).tap() : page.locator(selector).click();
     await page.goto(origin);

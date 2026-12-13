@@ -1,3 +1,4 @@
+import { retireInactive } from "../lib/retention.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import http from "node:http";
@@ -100,17 +101,68 @@ if (process.argv[2] === "entry") {
     assert.equal((await (await finder(b,"desk")).json()).matches.some((m)=>m.code),false);
     const handoffs = await Promise.all([a,b].map((host)=>finder(host,redeem,{code:verified.code})));
     assert.deepEqual(handoffs.map((r)=>r.status).sort(),[200,409]);
+    const activity = await (await stranger(b,"activity")).json();
+    assert.equal(activity.recovered,1);
+    assert.equal(activity.recent[0].event,"returned");
     // Seed the last available desk-wide slot, then consume it on a different process.
     await db.query(`UPDATE foundry_records SET payload=jsonb_set(payload,'{count}','239')
       WHERE collection='photoLimits' AND id='desk-total'`);
     assert.equal((await stranger(b,"photos/analyze",{photo:"synthetic image"})).status,200);
     assert.equal((await finder(a,"photos/analyze",{photo:"synthetic image"})).status,429);
     assert.equal(calls,2);
+    // Check the last allowance against two instances without generating load.
+    const quotaVisitor = await visitor();
+    const { receipt: priorReceipt } = await (await quotaVisitor(a,"photos/analyze",{})).json();
+    assert.equal(priorReceipt, undefined);
+    await db.query(`UPDATE foundry_records SET payload=jsonb_set(payload,'{count}','44')
+      WHERE collection='writeLimits' AND payload->>'count'='1'`);
+    assert.equal((await quotaVisitor(b,"photos/analyze",{})).status,200);
+    assert.equal((await quotaVisitor(a,"photos/analyze",{})).status,429);
+    const practice = "practice/calculator";
+    const openings = await Promise.all([a,b].map(host => owner(host, practice + "/open", {})));
+    assert.deepEqual(openings.map(response => response.status), [200,200]);
+    const [trial, simultaneous] = await Promise.all(openings.map(response => response.json()));
+    assert.equal(trial.runId, simultaneous.runId);
+    assert.equal(trial.matches.length, 1);
+    assert.deepEqual(await (await stranger(b, practice)).json(), {opened:false});
+    const claim = {runId:trial.runId, matchId:trial.matches[0].id, answer:trial.hint};
+    const checked = await owner(b, practice + "/verify", claim);
+    assert.equal(checked.status, 200);
+    const code = (await checked.json()).matches[0].code;
+    assert.match(code, /^\d{8}$/);
+    const pickup = {runId:trial.runId, matchId:trial.matches[0].id, code};
+    const pickups = await Promise.all([a,b].map(host => owner(host, practice + "/redeem", pickup)));
+    assert.deepEqual(pickups.map(response => response.status).sort(), [200,409]);
+    const original = await visitor(), replacement = await visitor();
+    assert.equal((await original(a,"reports",{...lost,category:"Keys"})).status,201);
+    const {key} = await (await original(b,"access/key",{})).json();
+    const restored = await replacement(a,"access/restore",{key});
+    assert.equal(restored.status,200);
+    const cookie = restored.headers.get("set-cookie").split(";")[0];
+    assert.equal((await (await fetch(b+"desk",{headers:{cookie}})).json()).reports.length,1);
+    assert.equal((await original(b,"access/key",{})).status,401);
+    assert.equal((await stranger(b,"access/restore",{key})).status,400);
+    console.log("PASS restored across instances and revoked old access");
+    const firstBrowser = await visitor(), secondBrowser = await visitor();
+    await db.query(`UPDATE foundry_records SET payload=jsonb_set(payload,'{count}','44')
+      WHERE collection='networkLimits'`);
+    const lastWrite = await Promise.all([firstBrowser(a,"photos/analyze",{}),secondBrowser(b,"photos/analyze",{})]);
+    assert.deepEqual(lastWrite.map(r=>r.status).sort(),[200,429]);
+    assert.equal(lastWrite.find(r=>r.status===429).headers.get("retry-after"),"60");
+    await db.query(`UPDATE foundry_records SET payload=jsonb_set(payload,'{until}','0')
+      WHERE collection='networkLimits'`);
+    console.log("PASS shared address limit across sessions and instances");
     await stop();
     const fresh = await start("entry");
     assert.equal((await fetch(new URL("/",fresh))).status,200);
     assert.equal((await (await winner(fresh,"desk")).json()).matches[0].state,"recovered");
     assert.equal((await finder(fresh,redeem,{code:verified.code})).status,409);
+    const resumed = await (await owner(fresh, practice)).json();
+    assert.equal(resumed.matches[0].state,"recovered");
+    assert.equal((await owner(fresh, practice + "/redeem", pickup)).status,409);
+    for (const path of ["/case-library.js","/cases/calculator-640.jpg"])
+      assert.equal((await fetch(new URL(path,fresh))).status,200);
+    console.log("PASS practice through production adapter: concurrent open and pickup, session isolation, restart, photos and assets");
     console.log("PASS two processes: stable ETag, owner-bound photo review, one analysis, competing claims, single pickup, persisted recovery");
     await db.query(`INSERT INTO foundry_records SELECT 'reports', 'bench-'||i,
       jsonb_build_object('id','bench-'||i,'owner','bench-finder','scope','campus','kind','found','category','Book',\n        'title','Field journal','description','Grid pages','place','Library','created',0,'question','contents','bucket','campus|Book|found','state',CASE WHEN i%2=0 THEN 'open' ELSE 'closed' END,
@@ -129,6 +181,18 @@ if (process.argv[2] === "entry") {
     }
     const backend = postgresStore(url.href);
     try {
+      await backend.run(tx=>tx.put("practiceRuns",{id:"expired",started:-40*86400000}));
+      const retired = await retireInactive(backend,{apply:true,now:1});
+      assert.equal(retired.practiceRuns,1);
+      assert.equal(await backend.run(tx=>tx.get("practiceRuns","expired")),undefined);
+      console.log("PASS PostgreSQL retirement");
+      const paged = await service(backend).dashboard("bench-finder",false,{
+        tagFor: () => "fixture", paging:{kind:"reports",number:249,size:40}
+      });
+      assert.equal(paged.dashboard.totals.reports,10000);
+      assert.equal(paged.dashboard.reports.length,40);
+      assert.equal(paged.dashboard.page.number,249);
+      console.log("PASS 10000 reports, bounded final page");
       const clock = () => Date.parse("2026-12-02T00:00:00Z");
       for (const optimized of [false, true]) {
         const store = optimized ? backend : { run: (work) =>

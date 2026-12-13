@@ -9,10 +9,16 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test",
-    "test:browser": "node qa/browser.mjs"
+    "test:browser": "node qa/browser.mjs",
+    "lint": "eslint server.mjs lib api public test qa --max-warnings=0",
+    "test:coverage": "node --experimental-test-coverage --test-coverage-include=\"lib/**/*.mjs\" --test-coverage-include=\"server.mjs\" --test",
+    "test:workflows": "node qa/browser.mjs && node qa/recovery-key.mjs && node qa/desk-preview.mjs && node qa/activity.mjs && node qa/mobile.mjs && node qa/practice-library.mjs && node qa/judge-rehearsal.mjs && node qa/guided-tour.mjs && node qa/tour-frames.mjs && node qa/two-person.mjs && node qa/pickup-plan.mjs && node qa/staff-browser.mjs && node qa/layout.mjs"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "axe-core": "4.11.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
     "playwright-core": "1.56.1"
   },
   "dependencies": {

@@ -1,0 +1,42 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { localStore } from "../lib/store.mjs";
+import { sessionAccess, day } from "../lib/session-access.mjs";
+
+test("sessions slide, recovery rotates once and revokes the prior browser",async()=>{
+  let now=Date.now();
+  const store=localStore(), access=sessionAccess(store,()=>now);
+  const first=await access.open(undefined,true);
+  now+=25*day;
+  assert.equal((await access.open(first.cookie,true)).cookie,first.cookie);
+  now+=10*day;
+  assert.equal((await access.open(first.cookie,true)).user,first.user);
+  const old=await access.issue(first.id);
+  const {key}=await access.issue(first.id);
+  assert.ok(!JSON.stringify(store.snapshot()).includes(key));
+  const second=await access.open(undefined,true);
+  await assert.rejects(access.restore(second.id,old.key),/invalid/);
+  const results=await Promise.allSettled([access.restore(second.id,key),access.restore(second.id,key)]);
+  const winner=results.find(r=>r.status==="fulfilled");
+  assert.equal(results.filter(r=>r.status==="fulfilled").length,1);
+  await assert.rejects(access.open(first.cookie,false),/ended/);
+  assert.equal((await access.open(winner.value,true)).user,first.user);
+  assert.notEqual((await access.open(first.cookie,true)).user,first.user);
+});
+test("active key can outlast a cookie, expires after 90 days and never replaces a populated desk",async()=>{
+  let now=Date.now();
+  const store=localStore(), access=sessionAccess(store,()=>now);
+  const first=await access.open(undefined,true);
+  const {key}=await access.issue(first.id);
+  now+=31*day;
+  await assert.rejects(access.open(first.cookie,false),/ended/);
+  const second=await access.open(undefined,true);
+  await store.run(tx=>tx.put("reports",{id:"other",scope:"campus",owner:second.user}));
+  await assert.rejects(access.restore(second.id,key),/own reports/);
+  const empty=await access.open(undefined,true);
+  const restored=await access.open(await access.restore(empty.id,key),true);
+  assert.equal(restored.user, first.user);
+  const other=await access.issue(restored.id);
+  now+=91*day;
+  await assert.rejects(access.restore((await access.open(undefined,true)).id,other.key),/expired/);
+});

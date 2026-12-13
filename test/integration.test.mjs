@@ -347,12 +347,13 @@ test("reviewed photo detail changes the shortlist and pickup survives an HTTP se
   const review = await finder("photos/analyze", { photo });
   assert.equal(review.status, "Gemini image analysis");
   assert.ok(review.attributes.includes("canvas"));
-  await finder("reports", { ...item, photo, reviewedAttributes: ["canvas"] }, 201);
+  await finder("reports", { ...item, photo, reviewedAttributes: ["waxed"] }, 201);
   assert.equal(calls, 1);
   const { matches } = await owner("desk");
   assert.equal(matches.length, 1);
   const [match] = matches;
-  assert.deepEqual(match.photoDetails, ["canvas"]);
+  assert.deepEqual(match.photoDetails, ["waxed"]);
+  assert.equal(match.photoImpact, "eligible");
   assert.equal(match.hasIdentifyingDetail, true);
   const path = "matches/" + match.id;
   await owner(path + "/verify", { answer: item.answer });
@@ -365,7 +366,8 @@ test("reviewed photo detail changes the shortlist and pickup survives an HTTP se
     assert.equal(saved.id, match.id);
     assert.equal(saved.state, "recovered");
     assert.equal(saved.code, undefined);
-    assert.deepEqual(saved.photoDetails, ["canvas"]);
+    assert.deepEqual(saved.photoDetails, ["waxed"]);
+    assert.equal(saved.photoImpact, "eligible");
   }
   await finder(path + "/redeem", { code }, 409);
 });

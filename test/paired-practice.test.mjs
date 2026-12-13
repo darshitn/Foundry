@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { localStore } from "../lib/store.mjs";
+import { pairedPractice } from "../lib/paired-practice.mjs";
+import { practiceLibrary } from "../lib/practice-library.mjs";
+
+test("paired practice separates roles, persists one handoff and expires", async () => {
+  const store = localStore();
+  let now = Date.now();
+  const pair = pairedPractice(store, practiceLibrary(store, () => now), () => now);
+  const { id } = await pair("owner", null, "create");
+  const owner = await pair("owner", id, "read");
+  await assert.rejects(pair("finder", id, "read"), { status: 404 });
+  const finder = await pair("finder", id, "join");
+  assert.equal(owner.joined, false);
+  assert.equal((await pair("owner", id, "read")).joined, true);
+  assert.equal(finder.hint, undefined);
+  assert.equal(finder.matches[0].canClaim, false);
+  await assert.rejects(pair("other", id, "join"), { status: 404 });
+  const input = { runId: owner.runId, matchId: owner.matches[0].id, answer: owner.hint };
+  await assert.rejects(pair("finder", id, "verify", input), { status: 403 });
+  const ready = await pair("owner", id, "verify", input);
+  assert.match(ready.matches[0].code, /^\d{8}$/);
+  assert.equal((await pair("finder", id, "read")).matches[0].code, undefined);
+  const handoff = { runId: owner.runId, matchId: input.matchId, code: ready.matches[0].code };
+  await assert.rejects(pair("owner", id, "redeem", handoff), { status: 403 });
+  await pair("finder", id, "redeem", handoff);
+  await assert.rejects(pair("finder", id, "redeem", handoff), { status: 409 });
+  assert.equal((await pair("owner", id, "read")).matches[0].state, "recovered");
+  now += 46 * 60000;
+  await assert.rejects(pair("finder", id, "read"), { status: 404 });
+});

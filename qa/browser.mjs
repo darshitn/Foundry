@@ -482,6 +482,8 @@ try {
   await challenge.getByText("Same answer, two decisions").waitFor();
   await audit(guided, "challenge review");
   await guided.locator('[data-nav="desk"]').press("Enter");
+  // The desk link stays in the DOM while navigation loads and moves focus.
+  await guided.locator("#desk-view h1:focus").waitFor();
   await guided.emulateMedia({ reducedMotion: "reduce" });
   const entry = guided.locator("#start-demo");
   await entry.press("Enter");
@@ -506,6 +508,7 @@ try {
   await tour.getByText("Calculator returned").waitFor();
   await audit(guided, "guided return");
   await tour.getByRole("link", {name:"Exit demo"}).press("Enter");
+  await guided.locator("#desk-view h1").waitFor();
   await focusCheck(guided, guided.locator("#desk-view h1"), "Closing the demo must focus the desk");
   console.log(JSON.stringify({ scans, findings, failures }, null, 2));
   assert.equal(

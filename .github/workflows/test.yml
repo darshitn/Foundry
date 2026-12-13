@@ -35,6 +35,7 @@ jobs:
       - run: pnpm run test:workflows
         env:
           BROWSER_PATH: /usr/bin/google-chrome
+          NODE_OPTIONS: --import=./qa/ci-errors.mjs
 
   postgres:
     runs-on: ubuntu-latest

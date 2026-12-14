@@ -6,15 +6,17 @@
 
 Foundry compares lost and found reports, explains why items look alike, and checks a private detail before issuing a single-use pickup code. If the same clue fits both bags, Foundry holds both claims for a campus desk review.
 
-**[Play the backpack case](https://foundry-pearl-two.vercel.app/#lab/backpacks/challenge)** · [Guided walkthrough](https://foundry-pearl-two.vercel.app/#tour) · [Report an item](https://foundry-pearl-two.vercel.app/) · [Watch the demo](docs/demo/foundry.mp4)
+**[Play the backpack case](https://foundry-pearl-two.vercel.app/#lab/backpacks/challenge)** · [Open the recovery desk](https://foundry-pearl-two.vercel.app/) · [Watch the demo](docs/demo/foundry.mp4)
+
+For the full walkthrough, open the [recovery desk](https://foundry-pearl-two.vercel.app/) and select **Guided demo**. You’ll play both the owner and the finder.
 
 ## Recovery workflow
 
 [![The owner and finder file independently. Foundry suggests a match. A unique private answer unlocks pickup. Ambiguous proof or three wrong answers lead to staff review.](docs/recovery-workflow.svg)](docs/recovery-workflow.svg)
 
-**Follow the handoff** · [File both reports](https://foundry-pearl-two.vercel.app/#tour) → [Test the private clue](https://foundry-pearl-two.vercel.app/#lab/backpacks/challenge) → [Try pickup with a partner](https://foundry-pearl-two.vercel.app/#pair)
+**Follow the handoff** · [Open the desk](https://foundry-pearl-two.vercel.app/) → Choose **Guided demo** → [Test the private clue](https://foundry-pearl-two.vercel.app/#lab/backpacks/challenge) → [Try pickup with a partner](https://foundry-pearl-two.vercel.app/#pair)
 
-These are separate practice sessions. For one continuous walkthrough, use the **Guided demo**.
+The calculator, backpack and two-person cases each have their own practice session.
 
 <details>
 <summary><strong>Read the workflow step by step</strong></summary>
